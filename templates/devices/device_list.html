@@ -1,0 +1,25 @@
+{% extends "base.html" %}{% load eg %}{% block title %}Devices{% endblock %}{% block heading %}Devices{% endblock %}
+{% block content %}
+<form class="d-flex flex-wrap gap-2 mb-3" method="get">
+  <input name="q" value="{{ q }}" class="form-control form-control-sm" style="max-width:240px" placeholder="Search name, zone, Tuya id">
+  <select name="category" class="form-select form-select-sm" style="max-width:220px"><option value="">All types</option>{% for v, l in categories %}<option value="{{ v }}" {% if category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <select name="health" class="form-select form-select-sm" style="max-width:170px"><option value="">Any health</option><option value="offline" {% if health == 'offline' %}selected{% endif %}>Offline</option><option value="battery" {% if health == 'battery' %}selected{% endif %}>Low battery</option></select>
+  <button class="btn btn-sm btn-outline-light"><i class="bi bi-funnel"></i></button>
+  {% if is_staff_operator %}<div class="ms-auto d-flex gap-2">
+    <a href="{% url 'devices:tuya_import' %}" class="btn btn-sm btn-outline-info"><i class="bi bi-cloud-download"></i> Import from Smart Life</a>
+    <a href="{% url 'devices:create' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add device</a></div>{% endif %}
+</form>
+{% if is_staff_operator and not tuya_configured %}<div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> Tuya cloud is not configured – real Smart Life devices will not report. Simulated devices work for drills and demos.</div>{% endif %}
+<div class="eg-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Device</th><th>Business / branch</th><th>Type</th><th>Health</th><th>Battery</th><th>Last report</th></tr></thead><tbody>
+  {% for d in devices %}
+  <tr class="{% if not d.is_active %}opacity-50{% endif %}"><td><i class="bi {{ d.icon }} me-1"></i><a href="{% url 'devices:detail' d.id %}">{{ d.name }}</a>
+      {% if d.is_simulated %}<span class="badge text-bg-secondary">sim</span>{% endif %}<div class="small text-muted font-mono">{{ d.tuya_device_id|default:"" }}</div></td>
+    <td class="small">{{ d.branch.organization.name }}<div class="text-muted">{{ d.branch.name }}{% if d.zone %} · {{ d.zone }}{% endif %}</div></td>
+    <td class="small">{{ d.get_category_display }}</td>
+    <td><span class="badge text-bg-{{ d.health|health_color }}">{{ d.health }}</span></td>
+    <td>{% if d.battery is not None %}{{ d.battery }}%{% else %}—{% endif %}</td>
+    <td class="small">{% if d.last_seen %}{{ d.last_seen|timesince }} ago{% else %}never{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="text-muted text-center py-4">No devices.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

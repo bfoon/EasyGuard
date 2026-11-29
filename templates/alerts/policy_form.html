@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load eg %}{% block title %}Policy{% endblock %}{% block heading %}{% if policy %}{{ policy.name }}{% else %}New escalation policy{% endif %}{% endblock %}
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-4">
+  <form method="post" class="eg-card">{% csrf_token %}
+    <div class="eg-card-head"><i class="bi bi-sliders"></i>Policy</div>
+    <div class="eg-card-body">
+      <label class="form-label">Name</label><input name="name" class="form-control mb-2" value="{{ policy.name|default:'' }}" required>
+      <label class="form-label">Description</label><textarea name="description" class="form-control mb-2" rows="2">{{ policy.description|default:'' }}</textarea>
+      <label class="form-label">Scope</label><select name="organization" class="form-select mb-2"><option value="">Platform template (all clients)</option>
+        {% for o in orgs %}<option value="{{ o.id }}" {% if policy.organization_id == o.id %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select>
+      <label class="form-label">Use automatically for alert types</label>
+      <select name="alert_types" class="form-select mb-2" multiple size="6">{% for v, l in alert_types %}<option value="{{ v }}" {% if policy and v in policy.alert_types %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_default" id="d" {% if policy.is_default %}checked{% endif %}><label class="form-check-label" for="d">Default for its scope</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="require_two_person_cancel" id="t" {% if policy.require_two_person_cancel %}checked{% endif %}><label class="form-check-label" for="t">Two-person rule for false alarms</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="require_resolution_note" id="r" {% if not policy or policy.require_resolution_note %}checked{% endif %}><label class="form-check-label" for="r">Resolution note required</label></div>
+    </div>
+    <div class="p-3 border-top border-secondary-subtle"><button class="btn btn-primary">Save policy</button></div>
+  </form>
+</div>
+<div class="col-lg-8">
+  {% if policy %}
+  {% for s in steps %}
+  <form method="post" class="eg-card mb-3">{% csrf_token %}<input type="hidden" name="action" value="save_step"><input type="hidden" name="step" value="{{ s.id }}">
+    <div class="eg-card-head"><span class="badge text-bg-primary">Step {{ s.order }}</span> +{{ s.delay_seconds }}s {{ s.name }}
+      <button name="action" value="delete_step" class="btn btn-sm btn-outline-danger ms-auto" onclick="return confirm('Remove step?')"><i class="bi bi-trash"></i></button></div>
+    {% include "alerts/_step_fields.html" with s=s %}
+  </form>
+  {% endfor %}
+  <form method="post" class="eg-card border-primary">{% csrf_token %}<input type="hidden" name="action" value="save_step">
+    <div class="eg-card-head"><i class="bi bi-plus-circle"></i>Add step</div>
+    {% include "alerts/_step_fields.html" with s=None %}
+  </form>
+  {% else %}<div class="eg-card"><div class="eg-card-body text-muted">Save the policy first, then add escalation steps.</div></div>{% endif %}
+</div></div>
+{% endblock %}

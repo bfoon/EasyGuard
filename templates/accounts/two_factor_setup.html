@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Two-factor{% endblock %}{% block heading %}Two-factor authentication{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-lg-6">
+<div class="eg-card"><div class="eg-card-body p-4">
+{% if enabled %}
+  <h2 class="h5"><i class="bi bi-shield-check text-success"></i> Two-factor is ON</h2>
+  <p class="text-muted">Sign-ins require a code from your authenticator app.</p>
+  <form method="post" class="mt-3">{% csrf_token %}<input type="hidden" name="action" value="disable">
+    <label class="form-label">Confirm password to disable</label>
+    <input type="password" name="password" class="form-control mb-3" required>
+    <button class="btn btn-outline-danger">Disable two-factor</button>
+  </form>
+{% else %}
+  <h2 class="h5">Protect your account</h2>
+  <ol class="text-muted small">
+    <li>Install Google Authenticator, Microsoft Authenticator or Authy.</li>
+    <li>Scan this QR code (or type the key).</li>
+    <li>Enter the 6-digit code to confirm.</li>
+  </ol>
+  <div class="text-center my-3">
+    {% if qr_b64 %}<img src="data:image/png;base64,{{ qr_b64 }}" alt="QR code" class="rounded bg-white p-2" width="200" height="200">{% endif %}
+    <div class="font-mono small mt-2 user-select-all">{{ secret }}</div>
+  </div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="enable">
+    <input name="code" inputmode="numeric" maxlength="7" class="form-control form-control-lg text-center font-mono mb-3" placeholder="123456" required>
+    <button class="btn btn-primary w-100">Turn on two-factor</button>
+  </form>
+{% endif %}
+</div></div></div></div>
+{% endblock %}

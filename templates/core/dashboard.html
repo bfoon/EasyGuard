@@ -1,0 +1,117 @@
+{% extends "base.html" %}{% load eg static %}
+{% block heading %}Command centre{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+  <form method="get" class="d-flex gap-2">
+    <select name="org" class="form-select form-select-sm" onchange="this.form.submit()" style="min-width:220px">
+      <option value="">All businesses</option>
+      {% for o in orgs %}<option value="{{ o.id }}" {% if org_id == o.id|stringformat:'s' %}selected{% endif %}>{{ o.name }}</option>{% endfor %}
+    </select>
+  </form>
+  <span class="text-muted small ms-auto"><i class="bi bi-clock"></i> <span id="egClock"></span> GMT</span>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-xl-2"><div class="eg-stat {% if stats.active %}danger{% endif %}"><i class="bi bi-bell-fill eg-stat-icon"></i>
+    <div class="eg-stat-val" id="statActive">{{ stats.active }}</div><div class="eg-stat-label">Active incidents</div></div></div>
+  <div class="col-6 col-xl-2"><div class="eg-stat {% if stats.unacked %}danger{% endif %}"><i class="bi bi-hourglass-split eg-stat-icon"></i>
+    <div class="eg-stat-val">{{ stats.unacked }}</div><div class="eg-stat-label">Not acknowledged</div></div></div>
+  <div class="col-6 col-xl-2"><div class="eg-stat"><i class="bi bi-shield-lock eg-stat-icon"></i>
+    <div class="eg-stat-val">{{ stats.armed }}<span class="fs-6 text-muted">/{{ stats.branches }}</span></div><div class="eg-stat-label">Branches armed</div></div></div>
+  <div class="col-6 col-xl-2"><div class="eg-stat {% if stats.offline %}warn{% endif %}"><i class="bi bi-wifi eg-stat-icon"></i>
+    <div class="eg-stat-val">{{ stats.online }}<span class="fs-6 text-muted">/{{ stats.devices }}</span></div><div class="eg-stat-label">Devices online</div></div></div>
+  <div class="col-6 col-xl-2"><div class="eg-stat"><i class="bi bi-stopwatch eg-stat-icon"></i>
+    <div class="eg-stat-val">{{ stats.avg_response|duration }}</div><div class="eg-stat-label">Avg response (30d)</div></div></div>
+  <div class="col-6 col-xl-2"><div class="eg-stat"><i class="bi bi-funnel eg-stat-icon"></i>
+    <div class="eg-stat-val">{{ stats.false_rate }}%</div><div class="eg-stat-label">False alarm rate</div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-8">
+    <div class="eg-card">
+      <div class="eg-card-head"><i class="bi bi-geo-alt-fill text-danger"></i>Live map — The Gambia
+        <div class="ms-auto d-flex gap-3 small fw-normal">
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="tgDevices"><label class="form-check-label" for="tgDevices">Devices</label></div>
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="tgAuth" checked><label class="form-check-label" for="tgAuth">Authorities</label></div>
+          <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="tgHist"><label class="form-check-label" for="tgHist">90-day hotspots</label></div>
+        </div>
+      </div>
+      <div class="p-2"><div id="cmdMap" class="eg-map"></div></div>
+      <div class="px-3 pb-3 small text-muted d-flex flex-wrap gap-3">
+        <span><span class="eg-dot bad"></span> Alarm</span><span><span class="eg-dot ok"></span> Armed</span>
+        <span><span class="eg-dot" style="background:#4a5878"></span> Disarmed</span><span><span class="eg-dot warn"></span> Device offline</span>
+        <span><i class="bi bi-square-fill text-primary"></i> Authority</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="eg-card h-100 d-flex flex-column">
+      <div class="eg-card-head"><span class="eg-pulse d-inline-block"></span>Live incident feed
+        <a href="{% url 'alerts:incidents' %}" class="ms-auto small fw-normal">All</a></div>
+      <div class="flex-grow-1 overflow-auto" style="max-height:600px" id="feed">
+        {% for i in active %}
+        <a href="{% url 'alerts:incident' i.id %}" class="d-block text-decoration-none text-reset px-3 py-2 border-bottom border-secondary-subtle eg-incident-row sev-{{ i.severity }}">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi {{ i.icon }}"></i><b class="small">{{ i.title|truncatechars:48 }}</b>
+            <span class="ms-auto">{% include "partials/_sev.html" with sev=i.severity %}</span>
+          </div>
+          <div class="small text-muted">{{ i.organization.name }} · {{ i.branch.name }} · <span data-since="{{ i.opened_at.isoformat }}"></span>
+            · <span class="text-{{ i.status|status_color }}">{{ i.get_status_display }}</span>{% if i.is_drill %} · DRILL{% endif %}</div>
+        </a>
+        {% empty %}
+        <div class="text-center text-muted py-5" id="feedEmpty"><i class="bi bi-shield-check fs-1 text-success d-block"></i>All clear</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="eg-card h-100"><div class="eg-card-head"><i class="bi bi-bar-chart"></i>Incidents – last 14 days
+      <span class="ms-auto small text-muted fw-normal">{{ stats.month_total }} in 30 days</span></div>
+      <div class="eg-card-body">
+        <div class="eg-bars">{% for d in by_day %}<div class="eg-bar" data-tip="{{ d.label }}: {{ d.count }}" style="height:{% widthratio d.count max_day 100 %}%"></div>{% endfor %}</div>
+        <div class="d-flex justify-content-between small text-muted mt-1"><span>{{ by_day.0.label }}</span><span>Today</span></div>
+        <div class="d-flex flex-wrap gap-2 mt-3">{% for t in by_type %}<span class="eg-chip">{{ t.alert_type }} · {{ t.n }}</span>{% endfor %}</div>
+      </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="eg-card h-100"><div class="eg-card-head"><i class="bi bi-activity"></i>Branch risk index
+      <span class="ms-auto small text-muted fw-normal">incidents, offline devices, unarmed after hours</span></div>
+      <div class="table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
+        <thead><tr><th>Branch</th><th>State</th><th style="width:40%">Risk</th></tr></thead><tbody>
+        {% for score, b in risk_rows %}
+        <tr><td><a href="{% url 'orgs:branch' b.id %}">{{ b.name }}</a><div class="small text-muted">{{ b.organization.name }}</div></td>
+          <td><span class="badge {% if b.is_armed %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ b.get_arm_state_display }}</span></td>
+          <td><div class="d-flex align-items-center gap-2"><div class="eg-risk flex-grow-1"><span style="width:{{ score }}%"></span></div><b class="small">{{ score }}</b></div></td></tr>
+        {% endfor %}</tbody></table></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/command-map.js' %}"></script>
+<script>
+  (function () {
+    const c = document.getElementById("egClock");
+    const t = () => c.textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Africa/Banjul" });
+    t(); setInterval(t, 1000);
+  })();
+  EG.commandMap("cmdMap", "{{ org_id|default:'' }}");
+  document.addEventListener("eg:incident", (e) => {
+    const i = e.detail && e.detail.incident;
+    if (!i || e.detail.action !== "opened") return;
+    const feed = document.getElementById("feed"), empty = document.getElementById("feedEmpty");
+    if (empty) empty.remove();
+    const a = document.createElement("a");
+    a.href = i.url;
+    a.className = `d-block text-decoration-none text-reset px-3 py-2 border-bottom border-secondary-subtle eg-incident-row sev-${i.severity}`;
+    a.style.background = "rgba(255,59,71,.15)";
+    a.innerHTML = `<div class="d-flex align-items-center gap-2"><i class="bi ${EG.esc(i.icon)}"></i><b class="small">${EG.esc(i.title)}</b>
+      <span class="ms-auto eg-sev eg-sev-${EG.esc(i.severity)}">${EG.esc(i.severity)}</span></div>
+      <div class="small text-muted">${EG.esc(i.organization)} · ${EG.esc(i.branch)} · just now${i.is_drill ? " · DRILL" : ""}</div>`;
+    feed.prepend(a);
+    const s = document.getElementById("statActive");
+    if (s) s.textContent = parseInt(s.textContent, 10) + 1;
+  });
+</script>
+{% endblock %}

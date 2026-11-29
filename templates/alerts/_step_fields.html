@@ -1,0 +1,18 @@
+{% load eg %}
+<div class="eg-card-body row g-2">
+  <div class="col-md-2"><label class="form-label">Order</label><input name="order" type="number" min="1" class="form-control form-control-sm" value="{{ s.order|default:1 }}"></div>
+  <div class="col-md-3"><label class="form-label">Delay (seconds)</label><input name="delay_seconds" type="number" min="0" class="form-control form-control-sm" value="{{ s.delay_seconds|default:0 }}"></div>
+  <div class="col-md-7"><label class="form-label">Name</label><input name="name" class="form-control form-control-sm" value="{{ s.name|default:'' }}" placeholder="e.g. Call police"></div>
+  <div class="col-md-4"><label class="form-label">Notify people</label>
+    {% for v, l in roles %}<div class="form-check"><input class="form-check-input" type="checkbox" name="target_roles" value="{{ v }}" id="r{{ v }}{{ s.id }}" {% if s and s.target_roles|contains:v %}checked{% endif %}><label class="form-check-label small" for="r{{ v }}{{ s.id }}">{{ l }}</label></div>{% endfor %}</div>
+  <div class="col-md-3"><label class="form-label">Via</label>
+    {% for v, l in channels %}<div class="form-check"><input class="form-check-input" type="checkbox" name="channels" value="{{ v }}" id="c{{ v }}{{ s.id }}" {% if s and s.channels|contains:v %}checked{% elif not s and v == 'in_app' %}checked{% endif %}><label class="form-check-label small" for="c{{ v }}{{ s.id }}">{{ l }}</label></div>{% endfor %}</div>
+  <div class="col-md-5"><label class="form-label">Alert authorities</label>
+    <select name="authorities" multiple class="form-select form-select-sm" size="4">{% for a in authorities %}<option value="{{ a.id }}" {% if s and a in s.authorities.all %}selected{% endif %}>{{ a.name }}</option>{% endfor %}</select>
+    <div class="mt-1">{% for v, l in authority_channels %}<div class="form-check form-check-inline"><input class="form-check-input" type="checkbox" name="authority_channels" value="{{ v }}" id="a{{ v }}{{ s.id }}" {% if s and s.authority_channels|contains:v %}checked{% endif %}><label class="form-check-label small" for="a{{ v }}{{ s.id }}">{{ v }}</label></div>{% endfor %}</div></div>
+  <div class="col-12 d-flex flex-wrap gap-4 align-items-center">
+    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="only_if_unacknowledged" id="u{{ s.id }}" {% if not s or s.only_if_unacknowledged %}checked{% endif %}><label class="form-check-label small" for="u{{ s.id }}">Only if nobody acknowledged</label></div>
+    <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="sound_siren" id="sr{{ s.id }}" {% if s.sound_siren %}checked{% endif %}><label class="form-check-label small" for="sr{{ s.id }}">Sound on-site sirens</label></div>
+    <button class="btn btn-sm btn-outline-light ms-auto" name="action" value="save_step">Save step</button>
+  </div>
+</div>

@@ -1,0 +1,113 @@
+{% extends "base.html" %}{% load eg %}{% block title %}{{ device.name }}{% endblock %}{% block heading %}{{ device.name }}{% endblock %}
+{% block content %}
+<div class="eg-card mb-3"><div class="eg-card-body d-flex flex-wrap align-items-center gap-3">
+  <div class="eg-marker {% if device.online %}armed{% else %}alarm{% endif %}" style="width:52px;height:52px;font-size:22px"><i class="bi {{ device.icon }}"></i></div>
+  <div class="flex-grow-1">
+    <div class="d-flex gap-2 align-items-center"><span class="badge text-bg-{{ device.health|health_color }}" id="devHealth">{{ device.health }}</span>
+      {% if device.is_simulated %}<span class="badge text-bg-secondary">simulated</span>{% endif %}
+      <span class="small text-muted">{{ device.get_category_display }}</span></div>
+    <div class="small text-muted mt-1"><a href="{% url 'orgs:branch' device.branch.id %}">{{ device.branch.organization.name }} · {{ device.branch.name }}</a>{% if device.zone %} · {{ device.zone }}{% endif %}</div>
+    <div class="small text-muted font-mono">{{ device.tuya_device_id|default:"no Tuya id" }} {% if device.product_name %}· {{ device.product_name }}{% endif %}</div>
+  </div>
+  <div class="text-end small">
+    <div>Battery: <b>{% if device.battery is not None %}{{ device.battery }}%{% else %}—{% endif %}</b></div>
+    <div>Last report: <b>{% if device.last_seen %}{{ device.last_seen|timesince }} ago{% else %}never{% endif %}</b></div>
+    <div>Synced: {{ device.last_synced_at|date:"d M H:i"|default:"—" }}</div>
+  </div>
+  {% if is_staff_operator %}
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'devices:edit' device.id %}" class="btn btn-sm btn-outline-light"><i class="bi bi-gear"></i> Configure</a>
+    {% if device.is_tuya %}<form method="post" action="{% url 'devices:action' device.id %}">{% csrf_token %}<input type="hidden" name="action" value="sync"><button class="btn btn-sm btn-outline-info"><i class="bi bi-arrow-repeat"></i> Sync from Smart Life</button></form>{% endif %}
+  </div>
+  {% endif %}
+</div></div>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-lightning-charge"></i>Trigger rules
+      {% if is_staff_operator %}<form method="post" action="{% url 'devices:action' device.id %}" class="ms-auto">{% csrf_token %}<input type="hidden" name="action" value="recommended">
+        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-magic"></i> Add recommended</button></form>{% endif %}</div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Rule</th><th>Condition</th><th>Alert</th><th>When</th><th>Policy</th>{% if is_staff_operator %}<th></th>{% endif %}</tr></thead><tbody>
+        {% for r in rules %}
+        <tr class="{% if not r.is_active %}opacity-50{% endif %}"><td>{{ r.name }}{% if r.sound_siren %} <i class="bi bi-megaphone text-danger" title="Sounds siren"></i>{% endif %}{% if r.is_silent %} <i class="bi bi-incognito" title="Silent"></i>{% endif %}</td>
+          <td class="font-mono small">{{ r.dp_code }} {{ r.get_operator_display }} {{ r.value }}</td>
+          <td>{% include "partials/_sev.html" with sev=r.severity %} <span class="small">{{ r.alert_type }}</span></td>
+          <td class="small">{{ r.get_schedule_display }}</td><td class="small">{{ r.policy.name|default:"auto" }}</td>
+          {% if is_staff_operator %}<td class="text-end text-nowrap">
+            <form method="post" action="{% url 'devices:rules' device.id %}" class="d-inline">{% csrf_token %}<input type="hidden" name="rule" value="{{ r.id }}"><button name="action" value="toggle" class="btn btn-sm btn-outline-secondary" title="Enable/disable"><i class="bi bi-power"></i></button></form>
+            <form method="post" action="{% url 'devices:rules' device.id %}" class="d-inline" onsubmit="return confirm('Delete rule?')">{% csrf_token %}<input type="hidden" name="rule" value="{{ r.id }}"><button name="action" value="delete" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+          </td>{% endif %}</tr>
+        {% empty %}<tr><td colspan="6" class="text-muted text-center py-3">No rules – this device will not raise alarms.</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if is_staff_operator %}
+      <form method="post" action="{% url 'devices:rules' device.id %}" class="border-top border-secondary-subtle p-3 row g-2 align-items-end">{% csrf_token %}
+        <div class="col-md-3"><label class="form-label">Name</label><input name="name" class="form-control form-control-sm" placeholder="Door opened" required></div>
+        <div class="col-md-3"><label class="form-label">Data-point</label><input name="dp_code" list="dpCodes" class="form-control form-control-sm font-mono" required>
+          <datalist id="dpCodes">{% for c in device.capabilities %}<option value="{{ c.code }}">{% endfor %}{% for k, v in status_items %}<option value="{{ k }}">{% endfor %}</datalist></div>
+        <div class="col-md-2"><label class="form-label">Operator</label><select name="operator" class="form-select form-select-sm">{% for v, l in operators %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label">Value</label><input name="value" class="form-control form-control-sm font-mono" placeholder="alarm / true"></div>
+        <div class="col-md-2"><label class="form-label">Cooldown (s)</label><input name="cooldown_seconds" type="number" value="120" class="form-control form-control-sm"></div>
+        <div class="col-md-3"><label class="form-label">Alert type</label><select name="alert_type" class="form-select form-select-sm">{% for v, l in alert_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label">Severity</label><select name="severity" class="form-select form-select-sm">{% for v, l in severities %}<option value="{{ v }}" {% if v == 'high' %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-3"><label class="form-label">When</label><select name="schedule" class="form-select form-select-sm">{% for v, l in schedules %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+        <div class="col-md-4"><label class="form-label">Escalation policy</label><select name="policy" class="form-select form-select-sm"><option value="">Automatic (by alert type)</option>{% for p in policies %}<option value="{{ p.id }}">{{ p }}</option>{% endfor %}</select></div>
+        <div class="col-md-8 d-flex gap-4">
+          <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="sound_siren" id="ss"><label class="form-check-label small" for="ss">Sound on-site sirens</label></div>
+          <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_silent" id="sl"><label class="form-check-label small" for="sl">Silent / duress</label></div></div>
+        <div class="col-md-4 text-end"><button class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add rule</button></div>
+      </form>
+      {% endif %}
+    </div>
+
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-activity"></i>Telemetry</div>
+      <div class="table-responsive" style="max-height:340px"><table class="table table-sm mb-0"><tbody>
+        {% for e in events %}<tr><td class="small text-nowrap text-muted">{{ e.created_at|date:"d M H:i:s" }}</td><td><span class="eg-chip">{{ e.source }}</span></td><td class="font-mono small">{{ e.changes|tojson }}</td></tr>
+        {% empty %}<tr><td class="text-muted text-center py-3">No reports yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+
+  <div class="col-xl-5">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-list-check"></i>Current status (data-points)</div>
+      <ul class="list-group list-group-flush font-mono small">
+        {% for k, v in status_items %}<li class="list-group-item d-flex justify-content-between"><span>{{ k }}</span><b>{{ v }}</b></li>
+        {% empty %}<li class="list-group-item text-muted">No status yet.</li>{% endfor %}</ul></div>
+
+    {% if is_staff_operator %}
+    <div class="eg-card mb-3 border-warning"><div class="eg-card-head text-warning"><i class="bi bi-bug"></i>Test / simulate trigger</div>
+      <form method="post" action="{% url 'devices:action' device.id %}" class="eg-card-body row g-2">{% csrf_token %}<input type="hidden" name="action" value="simulate">
+        <div class="col-6"><input name="code" list="dpCodes" class="form-control form-control-sm font-mono" placeholder="doorcontact_state" required></div>
+        <div class="col-4"><input name="value" class="form-control form-control-sm font-mono" placeholder="true"></div>
+        <div class="col-2"><button class="btn btn-sm btn-warning w-100"><i class="bi bi-play-fill"></i></button></div>
+        <div class="col-12 form-text">Feeds the value through the real alarm engine. Simulated devices raise <b>drill</b> incidents (no authorities).
+          Send the normal value (e.g. <code>false</code>) to reset before triggering again.</div>
+      </form></div>
+
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-joystick"></i>Send command</div>
+      <form method="post" action="{% url 'devices:action' device.id %}" class="eg-card-body row g-2" onsubmit="return confirm('Send this command to the device?')">{% csrf_token %}<input type="hidden" name="action" value="command">
+        <div class="col-6"><select name="code" class="form-select form-select-sm font-mono">
+          {% for c in writable %}<option value="{{ c.code }}">{{ c.code }}</option>{% endfor %}
+          {% if device.arm_code %}<option value="{{ device.arm_code }}">{{ device.arm_code }}</option>{% endif %}
+          {% if device.siren_code %}<option value="{{ device.siren_code }}">{{ device.siren_code }}</option>{% endif %}</select></div>
+        <div class="col-4"><input name="value" class="form-control form-control-sm font-mono" placeholder="arm / true / 50" required></div>
+        <div class="col-2"><button class="btn btn-sm btn-outline-danger w-100"><i class="bi bi-send"></i></button></div>
+        <div class="col-12"><input name="reason" class="form-control form-control-sm" placeholder="Reason (audited)"></div>
+      </form>
+      {% if commands %}<ul class="list-group list-group-flush small">{% for c in commands %}<li class="list-group-item d-flex gap-2"><i class="bi {% if c.success %}bi-check-circle text-success{% else %}bi-x-circle text-danger{% endif %}"></i>
+        <span class="font-mono">{{ c.code }}={{ c.value|tojson }}</span><span class="text-muted ms-auto">{{ c.user.username|default:"system" }} · {{ c.created_at|date:"d M H:i" }}</span></li>{% endfor %}</ul>{% endif %}
+    </div>
+
+    {% if device.capabilities %}<div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-diagram-2"></i>Capabilities from Tuya</div>
+      <ul class="list-group list-group-flush small">{% for c in device.capabilities %}<li class="list-group-item"><span class="font-mono">{{ c.code }}</span> <span class="text-muted">{{ c.type }}</span>{% if c.writable %} <span class="badge text-bg-primary">writable</span>{% endif %}
+        <div class="text-muted font-mono" style="font-size:.7rem">{{ c.values|truncatechars:120 }}</div></li>{% endfor %}</ul></div>{% endif %}
+
+    <div class="eg-card border-danger-subtle"><div class="eg-card-body d-flex gap-2">
+      <form method="post" action="{% url 'devices:action' device.id %}">{% csrf_token %}<input type="hidden" name="action" value="reset_status"><button class="btn btn-sm btn-outline-secondary">Clear stored status</button></form>
+      <form method="post" action="{% url 'devices:action' device.id %}" class="ms-auto" onsubmit="return confirm('Delete this device and its history?')">{% csrf_token %}<input type="hidden" name="action" value="delete"><button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i> Delete device</button></form>
+    </div></div>
+    {% endif %}
+
+    <div class="eg-card mt-3"><div class="eg-card-head"><i class="bi bi-bell"></i>Incidents from this device</div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>{% include "partials/_incident_rows.html" with incidents=incidents %}</tbody></table></div></div>
+  </div>
+</div>
+{% endblock %}

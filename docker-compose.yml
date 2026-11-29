@@ -1,0 +1,61 @@
+x-app: &app
+  build: .
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_started
+  volumes:
+    - media:/app/media
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-easyguard}
+      POSTGRES_USER: ${POSTGRES_USER:-easyguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-easyguard}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-easyguard}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+
+  web:
+    <<: *app
+    environment:
+      RUN_MIGRATIONS: "1"
+    ports:
+      - "8000:8000"
+    command: daphne -b 0.0.0.0 -p 8000 config.asgi:application
+
+  worker:
+    <<: *app
+    command: celery -A config worker -l info --concurrency 4
+
+  beat:
+    <<: *app
+    command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
+
+  # Real-time push from Tuya Cloud (Pulsar message service). Enable the
+  # "Message Service" in your Tuya cloud project, then start with:
+  #   docker compose --profile tuya up -d
+  tuya-listener:
+    <<: *app
+    profiles: ["tuya"]
+    command: python manage.py tuya_listen
+
+volumes:
+  pgdata:
+  redisdata:
+  media:

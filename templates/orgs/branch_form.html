@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% block title %}Branch{% endblock %}{% block heading %}{% if branch.pk %}Edit {{ branch.name }}{% else %}New branch for {{ org.name }}{% endif %}{% endblock %}
+{% block content %}
+<form method="post" class="row g-3">{% csrf_token %}
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-body row g-3">
+    <div class="col-md-8"><label class="form-label">Branch name</label><input name="name" class="form-control" value="{{ branch.name|default:'' }}" required></div>
+    <div class="col-md-4"><label class="form-label">Code</label><input name="code" class="form-control" value="{{ branch.code|default:'' }}"></div>
+    <div class="col-md-6"><label class="form-label">Region</label><select name="region" class="form-select">{% for v, l in regions %}<option value="{{ v }}" {% if branch.region == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Address</label><input name="address" class="form-control" value="{{ branch.address|default:'' }}"></div>
+    <div class="col-12"><label class="form-label">Landmark / directions for responders</label><input name="landmark" class="form-control" value="{{ branch.landmark|default:'' }}" placeholder="e.g. behind the Total station, blue gate"></div>
+    <div class="col-md-6"><label class="form-label">Site contact name</label><input name="contact_name" class="form-control" value="{{ branch.contact_name|default:'' }}"></div>
+    <div class="col-md-6"><label class="form-label">Site contact phone</label><input name="contact_phone" class="form-control" value="{{ branch.contact_phone|default:'' }}"></div>
+    <div class="col-md-6"><div class="form-check form-switch mt-4"><input class="form-check-input" type="checkbox" name="guard_on_site" id="g" {% if branch.guard_on_site %}checked{% endif %}><label class="form-check-label" for="g">Guard on site</label></div></div>
+    <div class="col-md-6"><label class="form-label">Guard phone</label><input name="guard_phone" class="form-control" value="{{ branch.guard_phone|default:'' }}"></div>
+    <div class="col-md-3"><label class="form-label">Opens</label><input type="time" name="opens_at" class="form-control" value="{{ branch.opens_at|time:'H:i' }}"></div>
+    <div class="col-md-3"><label class="form-label">Closes</label><input type="time" name="closes_at" class="form-control" value="{{ branch.closes_at|time:'H:i' }}"></div>
+    <div class="col-md-3"><label class="form-label">Auto-arm</label><input type="time" name="auto_arm_at" class="form-control" value="{{ branch.auto_arm_at|time:'H:i' }}"></div>
+    <div class="col-md-3"><label class="form-label">Auto-disarm</label><input type="time" name="auto_disarm_at" class="form-control" value="{{ branch.auto_disarm_at|time:'H:i' }}"></div>
+    {% if branch.pk %}<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="a" {% if branch.is_active %}checked{% endif %}><label class="form-check-label" for="a">Active</label></div></div>{% endif %}
+  </div></div></div>
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-head"><i class="bi bi-pin-map"></i>Pin the branch on the map
+      <button type="button" class="btn btn-sm btn-outline-info ms-auto" onclick="EG.useMyLocation()"><i class="bi bi-crosshair"></i> I'm on site</button></div>
+    <div class="eg-card-body"><div id="pick" class="eg-map picker mb-2"></div>
+      <div class="row g-2"><div class="col"><input id="lat" name="latitude" class="form-control form-control-sm" value="{{ branch.latitude|default:'' }}" placeholder="Latitude"></div>
+      <div class="col"><input id="lng" name="longitude" class="form-control form-control-sm" value="{{ branch.longitude|default:'' }}" placeholder="Longitude"></div></div>
+      <div class="form-text">Click the map or drag the pin. Locations are restricted to The Gambia.</div></div></div></div>
+  <div class="col-12"><button class="btn btn-primary">Save branch</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>EG.picker("pick", "lat", "lng");</script>{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}{% block title %}Import from Smart Life{% endblock %}{% block heading %}Import from Smart Life (Tuya cloud){% endblock %}
+{% block content %}
+<div class="eg-card mb-3"><div class="eg-card-body small">
+  <b>How to connect Smart Life devices</b>
+  <ol class="mb-0 mt-2 text-muted">
+    <li>Create a Cloud Development project at <a href="https://platform.tuya.com" target="_blank" rel="noopener">platform.tuya.com</a> (data centre: <b>Central Europe</b>).</li>
+    <li>Subscribe the project to <i>IoT Core</i> and <i>Authorization Token Management</i>; enable <i>Message Service</i> for instant push.</li>
+    <li>Devices → Link App Account → scan the QR code with the Smart Life app account that owns the alarm.</li>
+    <li>Put the Access ID / Secret in <code>.env</code> (<code>TUYA_ACCESS_ID</code>, <code>TUYA_ACCESS_SECRET</code>) and restart.</li>
+  </ol></div></div>
+{% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
+{% if rows %}
+<form method="post" class="eg-card">{% csrf_token %}
+  <div class="eg-card-head"><i class="bi bi-cloud"></i>{{ rows|length }} device(s) in your cloud project
+    <select name="branch" class="form-select form-select-sm ms-auto" style="max-width:340px" required><option value="">Import into branch…</option>
+      {% for b in branches %}<option value="{{ b.id }}">{{ b.organization.name }} — {{ b.name }}</option>{% endfor %}</select>
+    <button class="btn btn-sm btn-primary">Import selected</button></div>
+  <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+    <thead><tr><th></th><th>Name</th><th>Tuya category</th><th>Online</th><th>Type in EasyGuard</th></tr></thead><tbody>
+    {% for r in rows %}
+    <tr class="{% if r.id in known %}opacity-50{% endif %}">
+      <td>{% if r.id in known %}<i class="bi bi-check2 text-success" title="Already registered"></i>{% else %}<input type="checkbox" class="form-check-input" name="device_ids" value="{{ r.id }}">{% endif %}</td>
+      <td><input name="name_{{ r.id }}" class="form-control form-control-sm" value="{{ r.display_name }}"><div class="small text-muted font-mono">{{ r.id }}</div></td>
+      <td class="small">{{ r.category }} {{ r.product }}</td>
+      <td>{% if r.is_online %}<span class="eg-dot ok"></span>{% else %}<span class="eg-dot bad"></span>{% endif %}</td>
+      <td><select name="category_{{ r.id }}" class="form-select form-select-sm">
+        {% for v, l in categories %}<option value="{{ v }}" {% if r.eg_category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+      </select></td>
+    </tr>{% endfor %}
+  </tbody></table></div>
+</form>
+{% endif %}
+{% endblock %}

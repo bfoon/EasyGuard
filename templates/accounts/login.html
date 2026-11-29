@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Sign in{% endblock %}
+{% block bare %}
+<div class="eg-login-bg">
+  <div class="eg-login-card px-3">
+    <div class="text-center mb-4">
+      <div class="eg-brand-mark mx-auto mb-3" style="width:58px;height:58px;font-size:1.6rem"><i class="bi bi-shield-fill-exclamation"></i></div>
+      <h1 class="h4 fw-bold mb-1">{{ SITE_NAME }}</h1>
+      <div class="text-muted small">Alarm monitoring &amp; emergency response · The Gambia</div>
+    </div>
+    <div class="eg-card"><div class="eg-card-body p-4">
+      {% include "partials/_messages.html" %}
+      <form method="post" autocomplete="on">{% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <label class="form-label">Username</label>
+        <input name="username" class="form-control mb-3" value="{{ username|default:'' }}" required autofocus autocomplete="username">
+        <label class="form-label">Password</label>
+        <input name="password" type="password" class="form-control mb-4" required autocomplete="current-password">
+        <button class="btn btn-primary w-100 fw-semibold"><i class="bi bi-box-arrow-in-right me-1"></i>Sign in</button>
+      </form>
+    </div></div>
+    <p class="text-center text-muted small mt-3"><i class="bi bi-lock"></i> Access is logged and monitored.</p>
+  </div>
+</div>
+{% endblock %}

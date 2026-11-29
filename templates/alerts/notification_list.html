@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Notifications{% endblock %}{% block heading %}Notifications{% endblock %}
+{% block content %}
+<div class="d-flex mb-3"><form method="post" class="ms-auto">{% csrf_token %}<button class="btn btn-sm btn-outline-light"><i class="bi bi-check2-all"></i> Mark all read</button></form></div>
+<div class="eg-card"><ul class="list-group list-group-flush">
+  {% for n in page %}
+  <li class="list-group-item d-flex gap-3 {% if not n.is_read %}bg-body-tertiary{% endif %}">
+    <div>{% include "partials/_sev.html" with sev=n.severity %}</div>
+    <div class="flex-grow-1"><a href="{{ n.url|default:'#' }}" class="fw-semibold">{{ n.title }}</a>
+      <div class="small text-muted" style="white-space:pre-line">{{ n.body|truncatechars:260 }}</div></div>
+    <div class="small text-muted text-nowrap">{{ n.created_at|date:"d M H:i" }}<div>{{ n.channels|join:", " }}</div></div>
+  </li>
+  {% empty %}<li class="list-group-item text-muted text-center py-5">No notifications yet.</li>{% endfor %}
+</ul></div>
+{% if page.has_other_pages %}<div class="mt-3 d-flex gap-2 justify-content-end">
+  {% if page.has_previous %}<a class="btn btn-sm btn-outline-light" href="?page={{ page.previous_page_number }}">Newer</a>{% endif %}
+  {% if page.has_next %}<a class="btn btn-sm btn-outline-light" href="?page={{ page.next_page_number }}">Older</a>{% endif %}</div>{% endif %}
+{% endblock %}

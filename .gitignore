@@ -1,0 +1,13 @@
+﻿.env
+*.sqlite3
+media/
+staticfiles/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+celerybeat-schedule*

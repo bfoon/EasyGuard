@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% block title %}Authorities{% endblock %}{% block heading %}Authorities &amp; responders{% endblock %}
+{% block content %}
+<div class="d-flex mb-3 align-items-center">
+  <p class="text-muted small m-0">Who can be alerted, and how. Escalation policies use these automatically; responders can alert them from any incident.</p>
+  {% if is_staff_operator %}<a href="{% url 'alerts:authority_create' %}" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-plus-lg"></i> Add authority</a>{% endif %}
+</div>
+<div class="eg-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Name</th><th>Type</th><th>Reachable via</th><th>Contacts</th><th>Scope</th></tr></thead><tbody>
+  {% for a in authorities %}
+  <tr class="{% if not a.is_active %}opacity-50{% endif %}">
+    <td><i class="bi {{ a.icon }} me-1"></i>{% if is_staff_operator %}<a href="{% url 'alerts:authority_edit' a.id %}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}
+      {% if a.is_national_line %}<span class="badge text-bg-danger ms-1">National line</span>{% endif %}<div class="small text-muted">{{ a.notes }}</div></td>
+    <td>{{ a.get_kind_display }}</td>
+    <td>{% for c in a.available_channels %}<span class="eg-chip me-1">{{ c }}</span>{% empty %}<span class="text-muted small">manual only</span>{% endfor %}</td>
+    <td class="small">{% if a.phone %}<a href="tel:{{ a.phone }}"><i class="bi bi-telephone"></i> {{ a.phone }}</a><br>{% endif %}{% if a.email %}{{ a.email }}{% endif %}</td>
+    <td class="small">{{ a.organization.name|default:"All clients" }}</td>
+  </tr>
+  {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No authorities yet. Run <code>python manage.py seed_gambia</code>.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

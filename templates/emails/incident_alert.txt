@@ -1,0 +1,9 @@
+{{ site_name }} ALERT – {{ headline }}
+
+{{ body }}
+
+Severity: {{ incident.get_severity_display }}
+Opened:   {{ incident.opened_at|date:"D d M Y H:i:s" }}
+Status:   {{ incident.get_status_display }}
+
+Respond now: {{ url }}

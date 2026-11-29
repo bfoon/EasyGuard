@@ -1,0 +1,27 @@
+<!doctype html>
+<html><body style="margin:0;background:#0b1220;font-family:Segoe UI,Arial,sans-serif;color:#e6edf7">
+<table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 0"><tr><td align="center">
+<table width="560" cellpadding="0" cellspacing="0" style="background:#111a2e;border-radius:14px;overflow:hidden;border:1px solid #1f2b45">
+  <tr><td style="background:{% if incident.severity == 'critical' or incident.severity == 'high' %}#c0262d{% elif incident.severity == 'medium' %}#d98a00{% else %}#2a5bd7{% endif %};padding:18px 24px">
+    <div style="font-size:12px;letter-spacing:2px;text-transform:uppercase;opacity:.85">{{ site_name }} · {{ incident.get_severity_display }}{% if incident.is_drill %} · DRILL{% endif %}</div>
+    <div style="font-size:22px;font-weight:700;margin-top:4px">{{ headline }}</div>
+  </td></tr>
+  <tr><td style="padding:22px 24px">
+    <p style="margin:0 0 6px;color:#9fb0cf;font-size:13px">Reference</p>
+    <p style="margin:0 0 16px;font-size:18px;font-weight:600">{{ incident.ref }}</p>
+    <table width="100%" style="font-size:14px;line-height:1.6">
+      <tr><td style="color:#9fb0cf;width:120px">Client</td><td>{{ incident.organization.name }}</td></tr>
+      <tr><td style="color:#9fb0cf">Branch</td><td>{{ incident.branch.name }}</td></tr>
+      {% if incident.device %}<tr><td style="color:#9fb0cf">Device</td><td>{{ incident.device.name }}{% if incident.device.zone %} – {{ incident.device.zone }}{% endif %}</td></tr>{% endif %}
+      <tr><td style="color:#9fb0cf">Alert</td><td>{{ incident.get_alert_type_display }}</td></tr>
+      {% if incident.branch.address %}<tr><td style="color:#9fb0cf">Address</td><td>{{ incident.branch.address }}</td></tr>{% endif %}
+      {% if incident.branch.landmark %}<tr><td style="color:#9fb0cf">Landmark</td><td>{{ incident.branch.landmark }}</td></tr>{% endif %}
+      <tr><td style="color:#9fb0cf">Opened</td><td>{{ incident.opened_at|date:"D d M Y, H:i:s" }}</td></tr>
+    </table>
+    <p style="margin:24px 0 8px">
+      <a href="{{ url }}" style="background:#e6edf7;color:#0b1220;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:700;display:inline-block">Open incident &amp; respond</a>
+      {% if incident.maps_url %}<a href="{{ incident.maps_url }}" style="color:#7fb0ff;margin-left:14px">View on map</a>{% endif %}
+    </p>
+  </td></tr>
+  <tr><td style="padding:14px 24px;border-top:1px solid #1f2b45;color:#6f80a3;font-size:12px">You receive this because you are on the response list for {{ incident.organization.name }}.</td></tr>
+</table></td></tr></table></body></html>

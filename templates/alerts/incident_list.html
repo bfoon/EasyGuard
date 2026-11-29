@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load eg %}
+{% block title %}Incidents{% endblock %}{% block heading %}Incidents{% endblock %}
+{% block content %}
+<form method="get" class="eg-card mb-3"><div class="eg-card-body row g-2 align-items-end">
+  <div class="col-md-3"><label class="form-label">Search</label><input name="q" value="{{ f.q }}" class="form-control form-control-sm" placeholder="Ref, title, branch"></div>
+  <div class="col-md-2"><label class="form-label">Status</label><select name="status" class="form-select form-select-sm">
+    <option value="active" {% if f.status == 'active' %}selected{% endif %}>Active</option><option value="" {% if not f.status %}selected{% endif %}>All</option>
+    {% for v, l in statuses %}<option value="{{ v }}" {% if f.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label">Severity</label><select name="severity" class="form-select form-select-sm"><option value="">Any</option>
+    {% for v, l in severities %}<option value="{{ v }}" {% if f.severity == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label">Type</label><select name="alert_type" class="form-select form-select-sm"><option value="">Any</option>
+    {% for v, l in alert_types %}<option value="{{ v }}" {% if f.alert_type == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+  <div class="col-md-2"><label class="form-label">Business</label><select name="org" class="form-select form-select-sm"><option value="">All</option>
+    {% for o in orgs %}<option value="{{ o.id }}" {% if f.org == o.id|stringformat:'s' %}selected{% endif %}>{{ o.name }}</option>{% endfor %}</select></div>
+  <div class="col-md-1 d-flex gap-1"><button class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel"></i></button></div>
+  <div class="col-12 d-flex gap-3 small">
+    <div class="form-check"><input class="form-check-input" type="checkbox" name="drill" value="hide" id="hd" {% if f.drill == 'hide' %}checked{% endif %}><label class="form-check-label" for="hd">Hide drills</label></div>
+    <a class="ms-auto" href="?{{ request.GET.urlencode }}&export=csv"><i class="bi bi-filetype-csv"></i> Export CSV</a>
+  </div>
+</div></form>
+<div class="eg-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+  <thead><tr><th>Ref</th><th>Incident</th><th>Severity</th><th>Status</th><th>When</th></tr></thead>
+  <tbody>{% include "partials/_incident_rows.html" with incidents=page.object_list %}</tbody></table></div>
+  {% if page.has_other_pages %}<div class="p-3 d-flex gap-2 justify-content-end">
+    {% if page.has_previous %}<a class="btn btn-sm btn-outline-light" href="?{{ request.GET.urlencode }}&page={{ page.previous_page_number }}">Previous</a>{% endif %}
+    <span class="small text-muted align-self-center">Page {{ page.number }} / {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn btn-sm btn-outline-light" href="?{{ request.GET.urlencode }}&page={{ page.next_page_number }}">Next</a>{% endif %}
+  </div>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script>document.addEventListener("eg:incident", (e) => e.detail && e.detail.action === "opened" && setTimeout(() => location.reload(), 1500));</script>{% endblock %}

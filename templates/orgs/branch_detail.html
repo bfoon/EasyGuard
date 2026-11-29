@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% load eg %}{% block title %}{{ branch.name }}{% endblock %}{% block heading %}{{ branch.organization.name }} · {{ branch.name }}{% endblock %}
+{% block content %}
+<div class="eg-card mb-3"><div class="eg-card-body d-flex flex-wrap align-items-center gap-3">
+  <div class="eg-marker {% if branch.is_armed %}armed{% else %}disarmed{% endif %}" style="width:52px;height:52px;font-size:22px"><i class="bi {% if branch.is_armed %}bi-shield-lock-fill{% else %}bi-unlock{% endif %}"></i></div>
+  <div><div class="fw-bold fs-5" id="armLabel">{{ branch.get_arm_state_display }}</div>
+    <div class="small text-muted">{% if branch.arm_state_changed_at %}since {{ branch.arm_state_changed_at|date:"d M H:i" }}{% endif %}
+      {% if branch.opens_at %} · hours {{ branch.opens_at|time:"H:i" }}–{{ branch.closes_at|time:"H:i" }}{% endif %}
+      {% if branch.auto_arm_at %} · auto-arm {{ branch.auto_arm_at|time:"H:i" }}{% endif %}</div></div>
+  {% if can_arm %}
+  <div class="ms-auto d-flex gap-2">
+    {% for v, l in arm_states %}{% if v != branch.arm_state %}
+    <form method="post" action="{% url 'orgs:branch_arm' branch.id %}" onsubmit="return confirm('{{ l }} – are you sure?')">{% csrf_token %}<input type="hidden" name="state" value="{{ v }}">
+      <button class="btn btn-sm {% if v == 'disarmed' %}btn-outline-warning{% else %}btn-outline-success{% endif %}"><i class="bi {% if v == 'disarmed' %}bi-unlock{% else %}bi-shield-lock{% endif %}"></i> {{ l }}</button></form>
+    {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+  {% if is_staff_operator %}<div class="{% if not can_arm %}ms-auto{% endif %} d-flex gap-2">
+    <a href="{% url 'orgs:branch_edit' branch.id %}" class="btn btn-sm btn-outline-light"><i class="bi bi-pencil"></i> Edit</a>
+    <a href="{% url 'devices:create' %}?branch={{ branch.id }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Device</a></div>{% endif %}
+</div></div>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-map"></i>Site map
+      {% if branch.maps_url %}<a class="ms-auto btn btn-sm btn-outline-light" target="_blank" rel="noopener" href="{{ branch.maps_url }}"><i class="bi bi-sign-turn-right"></i> Directions</a>{% endif %}</div>
+      <div class="p-2"><div id="bMap" class="eg-map sm"></div></div>
+      <div class="px-3 pb-3 small text-muted">{{ branch.address }}{% if branch.landmark %} · {{ branch.landmark }}{% endif %}</div></div>
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-cpu"></i>Devices</div>
+      <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Device</th><th>Zone</th><th>Health</th><th>Battery</th><th>Last seen</th></tr></thead><tbody>
+      {% for d in devices %}<tr><td><i class="bi {{ d.icon }} me-1"></i><a href="{% url 'devices:detail' d.id %}">{{ d.name }}</a>{% if d.is_simulated %} <span class="badge text-bg-secondary">sim</span>{% endif %}</td>
+        <td class="small">{{ d.zone }}</td><td><span class="badge text-bg-{{ d.health|health_color }}">{{ d.health }}</span></td>
+        <td>{% if d.battery is not None %}{{ d.battery }}%{% else %}—{% endif %}</td><td class="small">{{ d.last_seen|timesince|default:"never" }}</td></tr>
+      {% empty %}<tr><td colspan="5" class="text-muted text-center py-3">No devices yet.</td></tr>{% endfor %}</tbody></table></div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-telephone-forward"></i>Nearest responders</div>
+      <ul class="list-group list-group-flush">{% for a, d in authorities %}
+        <li class="list-group-item d-flex align-items-center gap-2"><i class="bi {{ a.icon }}"></i><div class="flex-grow-1">{{ a.name }}<div class="small text-muted">{{ a.get_kind_display }}{% if d is not None %} · {{ d|floatformat:1 }} km{% endif %}</div></div>
+          {% if a.phone %}<a href="tel:{{ a.phone }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-telephone"></i> {{ a.phone }}</a>{% endif %}</li>
+      {% endfor %}</ul></div>
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-person-lines-fill"></i>On-site contacts</div><div class="eg-card-body small">
+      <div>Contact: {{ branch.contact_name|default:"—" }} {% if branch.contact_phone %}<a href="tel:{{ branch.contact_phone }}">{{ branch.contact_phone }}</a>{% endif %}</div>
+      <div>Guard: {% if branch.guard_on_site %}yes {% if branch.guard_phone %}<a href="tel:{{ branch.guard_phone }}">{{ branch.guard_phone }}</a>{% endif %}{% else %}no{% endif %}</div></div></div>
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-clock-history"></i>Incidents</div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0"><tbody>{% include "partials/_incident_rows.html" with incidents=incidents %}</tbody></table></div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+  const map = EG.baseMap("bMap");
+  {% if branch.has_location %}
+  const c = [{{ branch.latitude|stringformat:"s" }}, {{ branch.longitude|stringformat:"s" }}];
+  map.setView(c, 17);
+  L.marker(c, { icon: EG.icon("{% if branch.is_armed %}armed{% else %}disarmed{% endif %}", "bi-building") }).addTo(map).bindPopup("{{ branch.name|escapejs }}");
+  {% endif %}
+  {% for d in devices %}{% if d.latitude %}
+  L.marker([{{ d.latitude|stringformat:"s" }}, {{ d.longitude|stringformat:"s" }}], { icon: L.divIcon({ className: "", html: '<div class="eg-marker dev {% if not d.online %}off{% endif %}"><i class="bi {{ d.icon }}"></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] }) })
+    .addTo(map).bindPopup('<a href="{% url "devices:detail" d.id %}">{{ d.name|escapejs }}</a><br>{{ d.zone|escapejs }}');
+  {% endif %}{% endfor %}
+  document.addEventListener("eg:branch", (e) => { if (e.detail.id === "{{ branch.id }}") location.reload(); });
+</script>{% endblock %}

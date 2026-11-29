@@ -1,0 +1,15 @@
+{% load eg %}
+{% for i in incidents %}
+<tr class="eg-incident-row sev-{{ i.severity }} {% if i.status == 'open' %}is-open{% endif %}">
+  <td class="text-nowrap"><span class="eg-pulse me-1"></span><a href="{% url 'alerts:incident' i.id %}" class="font-mono">{{ i.ref }}</a>
+    {% if i.is_drill %}<span class="badge text-bg-secondary ms-1">DRILL</span>{% endif %}
+    {% if i.is_silent %}<span class="badge text-bg-dark border ms-1" title="Silent alarm"><i class="bi bi-incognito"></i></span>{% endif %}</td>
+  <td><i class="bi {{ i.icon }} me-1"></i>{{ i.title }}{% if i.trigger_count > 1 %} <span class="eg-chip">×{{ i.trigger_count }}</span>{% endif %}
+    <div class="small text-muted">{{ i.organization.name }} · {{ i.branch.name }}</div></td>
+  <td>{% include "partials/_sev.html" with sev=i.severity %}</td>
+  <td><span class="badge text-bg-{{ i.status|status_color }}">{{ i.get_status_display }}</span></td>
+  <td class="text-nowrap small">{% if i.is_active %}<span data-since="{{ i.opened_at.isoformat }}"></span> ago{% else %}{{ i.opened_at|date:"d M H:i" }}{% endif %}</td>
+</tr>
+{% empty %}
+<tr><td colspan="5" class="text-center text-muted py-4"><i class="bi bi-shield-check fs-3 d-block mb-1 text-success"></i>All clear – no incidents.</td></tr>
+{% endfor %}

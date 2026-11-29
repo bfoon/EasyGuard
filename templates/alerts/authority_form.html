@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% block title %}Authority{% endblock %}{% block heading %}{% if a.pk %}Edit {{ a.name }}{% else %}New authority{% endif %}{% endblock %}
+{% block content %}
+<form method="post" class="row g-3">{% csrf_token %}
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-body row g-3">
+    <div class="col-12"><label class="form-label">Name</label><input name="name" class="form-control" value="{{ a.name|default:'' }}" required></div>
+    <div class="col-md-6"><label class="form-label">Type</label><select name="kind" class="form-select">{% for v, l in kinds %}<option value="{{ v }}" {% if a.kind == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Scope</label><select name="organization" class="form-select"><option value="">All clients (public service)</option>
+      {% for o in orgs %}<option value="{{ o.id }}" {% if a.organization_id == o.id %}selected{% endif %}>Only {{ o.name }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Voice phone</label><input name="phone" class="form-control" value="{{ a.phone|default:'' }}" placeholder="117 or +220…"></div>
+    <div class="col-md-6"><label class="form-label">SMS number</label><input name="sms_number" class="form-control" value="{{ a.sms_number|default:'' }}"></div>
+    <div class="col-md-6"><label class="form-label">WhatsApp</label><input name="whatsapp" class="form-control" value="{{ a.whatsapp|default:'' }}"></div>
+    <div class="col-md-6"><label class="form-label">Email</label><input name="email" type="email" class="form-control" value="{{ a.email|default:'' }}"></div>
+    <div class="col-md-6"><label class="form-label">Region</label><select name="region" class="form-select"><option value="">—</option>{% for v, l in regions %}<option value="{{ v }}" {% if a.region == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-md-6"><label class="form-label">Address</label><input name="address" class="form-control" value="{{ a.address|default:'' }}"></div>
+    <div class="col-12"><label class="form-label">Notes</label><input name="notes" class="form-control" value="{{ a.notes|default:'' }}"></div>
+    <div class="col-12 d-flex flex-wrap gap-4">
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_national_line" id="nl" {% if a.is_national_line %}checked{% endif %}><label class="form-check-label" for="nl">National short code</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="available_24_7" id="a24" {% if not a or a.available_24_7 %}checked{% endif %}><label class="form-check-label" for="a24">24/7</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="ac" {% if not a or a.is_active %}checked{% endif %}><label class="form-check-label" for="ac">Active</label></div>
+    </div>
+  </div></div></div>
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-head"><i class="bi bi-geo"></i>Station location (for nearest-responder)</div>
+    <div class="eg-card-body"><div id="pick" class="eg-map picker mb-2"></div>
+      <div class="row g-2"><div class="col"><input id="lat" name="latitude" class="form-control form-control-sm" value="{{ a.latitude|default:'' }}" placeholder="Latitude"></div>
+      <div class="col"><input id="lng" name="longitude" class="form-control form-control-sm" value="{{ a.longitude|default:'' }}" placeholder="Longitude"></div></div></div></div></div>
+  <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Save</button>
+    {% if a.pk %}<button name="action" value="delete" class="btn btn-outline-danger ms-auto" onclick="return confirm('Delete this authority?')">Delete</button>{% endif %}</div>
+</form>
+{% endblock %}
+{% block scripts %}<script>EG.picker("pick", "lat", "lng");</script>{% endblock %}

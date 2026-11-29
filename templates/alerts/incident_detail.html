@@ -1,0 +1,241 @@
+{% extends "base.html" %}{% load eg %}
+{% block title %}{{ incident.ref }}{% endblock %}
+{% block heading %}Incident {{ incident.ref }}{% endblock %}
+{% block content %}
+{% if incident.is_drill %}<div class="alert alert-secondary py-2"><i class="bi bi-cone-striped"></i> <b>DRILL</b> – authorities are not contacted for drills.</div>{% endif %}
+
+<div class="eg-card mb-3 {% if incident.is_active and incident.severity_rank >= 3 %}border-danger{% endif %}">
+  <div class="eg-card-body d-flex flex-wrap align-items-center gap-3">
+    <div class="eg-marker {% if incident.is_active %}alarm{% else %}disarmed{% endif %}" style="width:54px;height:54px;font-size:24px"><i class="bi {{ incident.icon }}"></i></div>
+    <div class="flex-grow-1">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+        {% include "partials/_sev.html" with sev=incident.severity %}
+        <span class="badge text-bg-{{ incident.status|status_color }}">{{ incident.get_status_display }}</span>
+        <span class="eg-chip"><i class="bi bi-tag"></i>{{ incident.get_alert_type_display }}</span>
+        {% if incident.is_silent %}<span class="eg-chip"><i class="bi bi-incognito"></i>Silent</span>{% endif %}
+        {% if incident.trigger_count > 1 %}<span class="eg-chip text-warning"><i class="bi bi-arrow-repeat"></i>Triggered {{ incident.trigger_count }}×</span>{% endif %}
+      </div>
+      <h2 class="h4 fw-bold mb-1">{{ incident.title }}</h2>
+      <div class="text-muted"><a href="{% url 'orgs:detail' incident.organization.id %}">{{ incident.organization.name }}</a> ·
+        <a href="{% url 'orgs:branch' incident.branch.id %}">{{ incident.branch.name }}</a>
+        {% if incident.device %}· <a href="{% url 'devices:detail' incident.device.id %}">{{ incident.device.name }}</a>{% if incident.device.zone %} ({{ incident.device.zone }}){% endif %}{% endif %}</div>
+    </div>
+    <div class="text-end">
+      <div class="small text-muted">{% if incident.is_active %}Open for{% else %}Duration{% endif %}</div>
+      <div class="eg-countdown" {% if incident.is_active %}data-since="{{ incident.opened_at.isoformat }}"{% endif %}>{{ incident.age_seconds|duration }}</div>
+      {% if incident.response_seconds is not None %}<div class="small text-muted">Response: <b class="text-light">{{ incident.response_seconds|duration }}</b></div>{% endif %}
+    </div>
+    {% if next_step %}
+    <div class="text-end ps-3 border-start border-secondary-subtle">
+      <div class="small text-warning"><i class="bi bi-alarm"></i> Next escalation: {{ next_step.name|default:"step" }}</div>
+      <div class="eg-countdown text-warning" data-countdown="{{ next_due }}" data-reload="1">{{ next_due|duration }}</div>
+      <div class="small text-muted">{% if next_step.authorities.exists %}alerts {{ next_step.authorities.all|join:", "|truncatechars:40 }}{% else %}{{ next_step.target_roles|join:", " }}{% endif %}</div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if can_respond %}
+  <div class="px-3 pb-3 d-flex flex-wrap gap-2">
+    {% if incident.status == 'open' %}
+      <form method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}<input type="hidden" name="action" value="acknowledge">
+        <button class="btn btn-warning fw-bold"><i class="bi bi-hand-index-thumb"></i> Acknowledge – I'm on it</button></form>
+    {% endif %}
+    {% if incident.is_active %}
+      <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#mResolve"><i class="bi bi-check2-circle"></i> Resolve</button>
+      <button class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#mFalse"><i class="bi bi-x-octagon"></i>
+        {% if incident.cancel_requested_by and incident.cancel_requested_by != user %}Confirm false alarm{% else %}False alarm{% endif %}</button>
+      {% if can_dispatch %}
+        {% if next_step %}<form method="post" action="{% url 'alerts:incident_action' incident.id %}" onsubmit="return confirm('Run the next escalation step now?')">{% csrf_token %}
+          <input type="hidden" name="action" value="escalate_now"><button class="btn btn-outline-danger"><i class="bi bi-skip-forward-fill"></i> Escalate now</button></form>{% endif %}
+        <form method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}<input type="hidden" name="action" value="siren"><input type="hidden" name="on" value="1">
+          <button class="btn btn-outline-danger" title="Sound on-site sirens"><i class="bi bi-megaphone-fill"></i> Siren on</button></form>
+        <form method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}<input type="hidden" name="action" value="siren"><input type="hidden" name="on" value="0">
+          <button class="btn btn-outline-light" title="Silence on-site sirens"><i class="bi bi-volume-mute"></i> Siren off</button></form>
+      {% endif %}
+    {% else %}
+      <form method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}<input type="hidden" name="action" value="reopen">
+        <button class="btn btn-outline-warning"><i class="bi bi-arrow-counterclockwise"></i> Reopen</button></form>
+    {% endif %}
+  </div>
+  {% if incident.cancel_requested_by and incident.is_active %}
+  <div class="alert alert-warning mx-3 py-2"><i class="bi bi-people"></i> <b>{{ incident.cancel_requested_by.get_full_name|default:incident.cancel_requested_by.username }}</b>
+    asked to close this as a false alarm. A <b>second person</b> must confirm (two-person rule).</div>
+  {% endif %}
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="eg-card mb-3">
+      <div class="eg-card-head"><i class="bi bi-geo-alt-fill text-danger"></i>Location
+        {% if incident.maps_url %}<a href="{{ incident.maps_url }}" target="_blank" rel="noopener" class="ms-auto btn btn-sm btn-outline-light"><i class="bi bi-sign-turn-right"></i> Directions</a>{% endif %}</div>
+      <div class="p-2"><div id="incMap" class="eg-map sm"></div></div>
+      <div class="px-3 pb-3 small row g-2">
+        <div class="col-md-6"><span class="text-muted">Address:</span> {{ incident.branch.address|default:"—" }}</div>
+        <div class="col-md-6"><span class="text-muted">Landmark:</span> {{ incident.branch.landmark|default:"—" }}</div>
+        <div class="col-md-6"><span class="text-muted">Site contact:</span> {% if incident.branch.contact_phone %}<a href="tel:{{ incident.branch.contact_phone }}">{{ incident.branch.contact_name }} {{ incident.branch.contact_phone }}</a>{% else %}—{% endif %}</div>
+        <div class="col-md-6"><span class="text-muted">Guard:</span> {% if incident.branch.guard_on_site %}On site {% if incident.branch.guard_phone %}<a href="tel:{{ incident.branch.guard_phone }}">{{ incident.branch.guard_phone }}</a>{% endif %}{% else %}None{% endif %}</div>
+        <div class="col-md-6"><span class="text-muted">Branch state:</span> {{ incident.branch.get_arm_state_display }}</div>
+        <div class="col-md-6"><span class="text-muted">Coordinates:</span> <span class="font-mono user-select-all">{{ incident.lat }}, {{ incident.lng }}</span></div>
+      </div>
+    </div>
+
+    <div class="eg-card mb-3">
+      <div class="eg-card-head"><i class="bi bi-telephone-forward"></i>Alert authorities
+        <span class="ms-auto small text-muted fw-normal">Nearest & most relevant first</span></div>
+      <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <tbody>
+        {% for a, dist in suggested %}
+          <tr>
+            <td><i class="bi {{ a.icon }} me-1"></i><b>{{ a.name }}</b>
+              <div class="small text-muted">{{ a.get_kind_display }}{% if dist is not None %} · {{ dist|floatformat:1 }} km{% endif %}{% if a.organization %} · private{% endif %}</div></td>
+            <td class="text-end text-nowrap">
+              {% if a.phone %}<a href="tel:{{ a.phone }}" class="btn btn-sm btn-primary"><i class="bi bi-telephone-fill"></i> {{ a.phone }}</a>{% endif %}
+              {% if can_dispatch and incident.is_active %}
+                <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#mDispatch" data-auth="{{ a.id }}" data-name="{{ a.name }}" data-ch="{{ a.available_channels|join:',' }}"><i class="bi bi-send"></i> Alert</button>
+                <button class="btn btn-sm btn-outline-light" data-bs-toggle="modal" data-bs-target="#mCall" data-auth="{{ a.id }}" data-name="{{ a.name }}"><i class="bi bi-journal-check"></i> Log call</button>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}<tr><td class="text-muted p-3">No authorities configured.</td></tr>{% endfor %}
+        </tbody></table></div>
+      {% if dispatches %}
+      <div class="border-top border-secondary-subtle p-3">
+        <div class="small text-muted mb-2">Dispatch log</div>
+        {% for d in dispatches %}
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <span class="eg-chip">{{ d.channel }}</span><b>{{ d.authority.name }}</b>
+          <span class="badge {% if d.status == 'failed' %}text-bg-danger{% elif d.status == 'on_scene' %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ d.get_status_display }}</span>
+          <span class="small text-muted">{% if d.automatic %}auto{% else %}{{ d.by.get_full_name|default:d.by.username }}{% endif %} · {{ d.created_at|date:"H:i:s" }} · {{ d.detail|truncatechars:60 }}</span>
+          {% if can_dispatch and incident.is_active %}
+          <form method="post" action="{% url 'alerts:incident_action' incident.id %}" class="ms-auto d-flex gap-1">{% csrf_token %}
+            <input type="hidden" name="action" value="dispatch_status"><input type="hidden" name="dispatch" value="{{ d.id }}">
+            <select name="status" class="form-select form-select-sm" style="width:auto">{% for v, l in dispatch_statuses %}<option value="{{ v }}" {% if v == d.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+            <button class="btn btn-sm btn-outline-light">Update</button></form>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    {% if incident.trigger_payload %}
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-cpu"></i>Trigger data</div>
+      <div class="eg-card-body"><pre class="small mb-0 font-mono">{{ incident.trigger_payload|tojson }}</pre>
+        {% if incident.description %}<div class="small text-muted mt-2">{{ incident.description }}</div>{% endif %}</div></div>
+    {% endif %}
+  </div>
+
+  <div class="col-xl-5">
+    <div class="eg-card">
+      <div class="eg-card-head"><i class="bi bi-list-columns-reverse"></i>Timeline
+        <span class="ms-auto small fw-normal">{% if chain_ok %}<span class="text-success" title="Every entry is SHA-256 chained to the previous one"><i class="bi bi-patch-check-fill"></i> Tamper-evident log verified</span>
+          {% else %}<span class="text-danger"><i class="bi bi-exclamation-triangle-fill"></i> Log integrity broken at #{{ broken_at }}</span>{% endif %}</span></div>
+      <div class="eg-card-body">
+        {% if can_respond %}
+        <form method="post" action="{% url 'alerts:incident_action' incident.id %}" class="mb-3 d-flex gap-2">{% csrf_token %}
+          <input type="hidden" name="action" value="note">
+          <input name="note" class="form-control" placeholder="Add a note: who is going, what you see…" required>
+          <button class="btn btn-outline-light"><i class="bi bi-send"></i></button>
+        </form>
+        {% endif %}
+        <ul class="eg-timeline">
+          {% for e in events reversed %}
+          <li class="k-{{ e.kind }}">
+            <span class="eg-tl-icon"><i class="bi {% if e.kind == 'opened' %}bi-bell-fill{% elif e.kind == 'retrigger' %}bi-arrow-repeat{% elif e.kind == 'notified' %}bi-send{% elif e.kind == 'escalated' %}bi-arrow-up-right-circle{% elif e.kind == 'acknowledged' %}bi-hand-index-thumb{% elif e.kind == 'dispatch' %}bi-broadcast{% elif e.kind == 'call' %}bi-telephone{% elif e.kind == 'siren' %}bi-megaphone{% elif e.kind == 'resolved' %}bi-check2{% elif e.kind == 'false_alarm' %}bi-x{% elif e.kind == 'note' %}bi-chat-left-text{% else %}bi-dot{% endif %}"></i></span>
+            <div class="small"><b>{{ e.get_kind_display }}</b> <span class="text-muted">· {{ e.created_at|date:"H:i:s" }} · {{ e.actor_label|default:"EasyGuard" }}</span></div>
+            <div style="white-space:pre-line">{{ e.message }}</div>
+            <div class="eg-hash font-mono" title="SHA-256 of this entry">#{{ e.seq }} {{ e.hash|slice:":16" }}…</div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% if other_open %}
+    <div class="eg-card mt-3"><div class="eg-card-head text-warning"><i class="bi bi-exclamation-diamond"></i>Other active incidents at this branch</div>
+      <ul class="list-group list-group-flush">{% for o in other_open %}<li class="list-group-item"><a href="{% url 'alerts:incident' o.id %}">{{ o.ref }}</a> {{ o.title }}</li>{% endfor %}</ul></div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- modals -->
+<div class="modal fade" id="mResolve" tabindex="-1"><div class="modal-dialog"><form class="modal-content bg-dark" method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}
+  <input type="hidden" name="action" value="resolve">
+  <div class="modal-header"><h5 class="modal-title">Resolve incident</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><textarea name="note" class="form-control" rows="4" placeholder="What happened and what was done?" {% if incident.policy.require_resolution_note %}required{% endif %}></textarea></div>
+  <div class="modal-footer"><button class="btn btn-success">Resolve</button></div></form></div></div>
+
+<div class="modal fade" id="mFalse" tabindex="-1"><div class="modal-dialog"><form class="modal-content bg-dark" method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}
+  <input type="hidden" name="action" value="false_alarm">
+  <div class="modal-header"><h5 class="modal-title">Close as false alarm</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    {% if incident.policy.require_two_person_cancel %}<div class="alert alert-warning small py-2"><i class="bi bi-people"></i> This policy requires two different people to confirm a false alarm.</div>{% endif %}
+    <textarea name="note" class="form-control" rows="3" placeholder="Why is this a false alarm? (e.g. staff opened door, code entered late)" required></textarea></div>
+  <div class="modal-footer"><button class="btn btn-secondary">Submit</button></div></form></div></div>
+
+<div class="modal fade" id="mDispatch" tabindex="-1"><div class="modal-dialog"><form class="modal-content bg-dark border-danger" method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}
+  <input type="hidden" name="action" value="dispatch"><input type="hidden" name="authority">
+  <div class="modal-header"><h5 class="modal-title text-danger"><i class="bi bi-send"></i> Alert <span data-name></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body">
+    <p class="small text-muted">The platform sends the alarm details, address, landmark and map link on each channel this authority supports.</p>
+    <div class="d-flex flex-wrap gap-3" data-channels>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="channels" value="sms" id="c-sms"><label class="form-check-label" for="c-sms">SMS</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="channels" value="voice" id="c-voice"><label class="form-check-label" for="c-voice">Automated voice call</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="channels" value="whatsapp" id="c-wa"><label class="form-check-label" for="c-wa">WhatsApp</label></div>
+      <div class="form-check"><input class="form-check-input" type="checkbox" name="channels" value="email" id="c-email"><label class="form-check-label" for="c-email">Email</label></div>
+    </div>
+    <div class="small text-warning mt-2 d-none" data-none>This authority has no automated channel – call them directly and log the call.</div>
+  </div>
+  <div class="modal-footer"><button class="btn btn-danger fw-bold">Send alert</button></div></form></div></div>
+
+<div class="modal fade" id="mCall" tabindex="-1"><div class="modal-dialog"><form class="modal-content bg-dark" method="post" action="{% url 'alerts:incident_action' incident.id %}">{% csrf_token %}
+  <input type="hidden" name="action" value="call_logged"><input type="hidden" name="authority">
+  <div class="modal-header"><h5 class="modal-title">Log call to <span data-name></span></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+  <div class="modal-body"><textarea name="note" class="form-control" rows="3" placeholder="Outcome: officer name, ETA, reference number…"></textarea></div>
+  <div class="modal-footer"><button class="btn btn-primary">Save</button></div></form></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const lat = {{ incident.lat|default:"null"|stringformat:"s" }}, lng = {{ incident.lng|default:"null"|stringformat:"s" }};
+  const map = EG.baseMap("incMap");
+  if (lat !== null) {
+    map.setView([lat, lng], 14);
+    L.marker([lat, lng], { icon: EG.icon("{% if incident.is_active %}alarm{% else %}disarmed{% endif %}", "{{ incident.icon }}") }).addTo(map)
+      .bindPopup("<b>{{ incident.branch.name|escapejs }}</b><br>{{ incident.title|escapejs }}");
+    L.circle([lat, lng], { radius: 300, color: "#ff3b47", weight: 1, fillOpacity: .08 }).addTo(map);
+    const pts = [[lat, lng]];
+    {% for a, dist in suggested %}{% if a.latitude %}
+      L.marker([{{ a.latitude|stringformat:"s" }}, {{ a.longitude|stringformat:"s" }}], { icon: EG.icon("auth", "{{ a.icon }}") }).addTo(map)
+        .bindPopup("<b>{{ a.name|escapejs }}</b>{% if dist is not None %}<br>{{ dist|floatformat:1 }} km{% endif %}{% if a.phone %}<br><a href='tel:{{ a.phone|escapejs }}'>{{ a.phone|escapejs }}</a>{% endif %}");
+      L.polyline([[lat, lng], [{{ a.latitude|stringformat:"s" }}, {{ a.longitude|stringformat:"s" }}]], { color: "#3d8bff", weight: 1, dashArray: "4 6" }).addTo(map);
+      pts.push([{{ a.latitude|stringformat:"s" }}, {{ a.longitude|stringformat:"s" }}]);
+    {% endif %}{% endfor %}
+    if (pts.length > 1) map.fitBounds(L.latLngBounds(pts).pad(0.2), { maxZoom: 15 });
+  }
+  ["mDispatch", "mCall"].forEach((id) => {
+    const m = document.getElementById(id);
+    m.addEventListener("show.bs.modal", (ev) => {
+      const b = ev.relatedTarget;
+      m.querySelector("[name=authority]").value = b.dataset.auth;
+      m.querySelector("[data-name]").textContent = b.dataset.name;
+      if (id === "mDispatch") {
+        const ch = (b.dataset.ch || "").split(",").filter(Boolean);
+        m.querySelectorAll("[name=channels]").forEach((c) => {
+          c.disabled = !ch.includes(c.value); c.checked = ch.includes(c.value);
+          c.closest(".form-check").style.opacity = c.disabled ? .35 : 1;
+        });
+        m.querySelector("[data-none]").classList.toggle("d-none", ch.length > 0);
+      }
+    });
+  });
+  document.addEventListener("eg:incident", (e) => {
+    if (!(e.detail && e.detail.incident && e.detail.incident.id === "{{ incident.id }}")) return;
+    const typing = [...document.querySelectorAll("textarea, input[name=note]")].some((x) => x.value.trim());
+    const modalOpen = document.querySelector(".modal.show");
+    if (!typing && !modalOpen) setTimeout(() => location.reload(), 1200);
+  });
+})();
+</script>
+{% endblock %}

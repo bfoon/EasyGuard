@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% load eg %}{% block title %}Device{% endblock %}{% block heading %}{% if device.pk %}Configure {{ device.name }}{% else %}Add device{% endif %}{% endblock %}
+{% block content %}
+<form method="post" class="row g-3">{% csrf_token %}
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-body row g-3">
+    <div class="col-md-7"><label class="form-label">Name</label><input name="name" class="form-control" value="{{ device.name|default:'' }}" required></div>
+    <div class="col-md-5"><label class="form-label">Type</label><select name="category" class="form-select">{% for v, l in categories %}<option value="{{ v }}" {% if device.category == v %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="col-12"><label class="form-label">Branch</label><select name="branch" class="form-select" required><option value="">Choose…</option>
+      {% for b in branches %}<option value="{{ b.id }}" {% if branch_id == b.id|stringformat:'s' %}selected{% endif %}>{{ b.organization.name }} — {{ b.name }}</option>{% endfor %}</select></div>
+    <div class="col-12"><label class="form-label">Smart Life / Tuya device ID</label><input name="tuya_device_id" class="form-control font-mono" value="{{ device.tuya_device_id|default:'' }}" placeholder="bf3a…  (leave empty for a simulated device)">
+      <div class="form-text">Find it in the Tuya IoT Platform → Devices, or use <a href="{% url 'devices:tuya_import' %}">Import from Smart Life</a>.</div></div>
+    <div class="col-md-6"><label class="form-label">Zone</label><input name="zone" class="form-control" value="{{ device.zone|default:'' }}" placeholder="Cash office rear door"></div>
+    <div class="col-md-3"><label class="form-label">Floor</label><input name="floor" class="form-control" value="{{ device.floor|default:'' }}"></div>
+    <div class="col-md-3"><label class="form-label">Model</label><input name="model" class="form-control" value="{{ device.model|default:'' }}"></div>
+    <div class="col-md-12"><label class="form-label">Product name</label><input name="product_name" class="form-control" value="{{ device.product_name|default:'' }}"></div>
+    <div class="col-md-4"><label class="form-label">Arm data-point</label><input name="arm_code" class="form-control font-mono" value="{{ device.arm_code|default:'master_mode' }}"></div>
+    <div class="col-md-8"><label class="form-label">Arm values (JSON)</label><input name="arm_values" class="form-control font-mono" value="{% if device.arm_values %}{{ device.arm_values|tojson }}{% endif %}" placeholder='{"disarmed":"disarmed","armed_away":"arm","armed_home":"home"}'></div>
+    <div class="col-md-6"><label class="form-label">Siren data-point</label><input name="siren_code" class="form-control font-mono" value="{{ device.siren_code|default:'alarm_switch' }}"></div>
+    <div class="col-12"><label class="form-label">Installer notes</label><textarea name="notes" class="form-control" rows="2">{{ device.notes|default:'' }}</textarea></div>
+    <div class="col-12 d-flex flex-wrap gap-4">
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="monitor_offline" id="mo" {% if not device or device.monitor_offline %}checked{% endif %}><label class="form-check-label" for="mo">Alert if offline</label></div>
+      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_simulated" id="si" {% if device.is_simulated %}checked{% endif %}><label class="form-check-label" for="si">Simulated (drills)</label></div>
+      {% if device.pk %}<div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="is_active" id="ia" {% if device.is_active %}checked{% endif %}><label class="form-check-label" for="ia">Active</label></div>
+      {% else %}<div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="apply_recommended" id="ar" checked><label class="form-check-label" for="ar">Add recommended trigger rules</label></div>{% endif %}
+    </div>
+  </div></div></div>
+  <div class="col-lg-6"><div class="eg-card"><div class="eg-card-head"><i class="bi bi-pin-map"></i>Exact device position (optional)</div>
+    <div class="eg-card-body"><div id="pick" class="eg-map picker mb-2"></div>
+      <div class="row g-2"><div class="col"><input id="lat" name="latitude" class="form-control form-control-sm" value="{{ device.latitude|default:'' }}" placeholder="Latitude"></div>
+      <div class="col"><input id="lng" name="longitude" class="form-control form-control-sm" value="{{ device.longitude|default:'' }}" placeholder="Longitude"></div></div>
+      <div class="form-text">Defaults to the branch location. Pin individual sensors for large compounds.</div></div></div></div>
+  <div class="col-12"><button class="btn btn-primary">Save device</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>EG.picker("pick", "lat", "lng");</script>{% endblock %}

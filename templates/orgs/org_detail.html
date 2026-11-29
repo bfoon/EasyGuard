@@ -1,0 +1,52 @@
+{% extends "base.html" %}{% block title %}{{ org.name }}{% endblock %}{% block heading %}{{ org.name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
+  <span class="text-muted small">{{ org.sector }} · {{ org.contact_name }} {{ org.contact_phone }} {{ org.contact_email }}</span>
+  <div class="ms-auto d-flex gap-2">
+    {% if is_staff_operator %}<a href="{% url 'orgs:edit' org.id %}" class="btn btn-sm btn-outline-light"><i class="bi bi-pencil"></i> Edit</a>
+    <a href="{% url 'orgs:branch_create' org.id %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Branch</a>{% endif %}
+    <a href="{% url 'core:dashboard' %}?org={{ org.id }}" class="btn btn-sm btn-outline-info"><i class="bi bi-broadcast-pin"></i> Command view</a>
+  </div>
+</div>
+<div class="row g-3">
+  <div class="col-xl-7">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-geo-alt"></i>Branches</div>
+      <div class="p-2"><div id="orgMap" class="eg-map sm"></div></div>
+      <div class="table-responsive"><table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Branch</th><th>Region</th><th>State</th><th>Devices</th><th>Active</th></tr></thead><tbody>
+        {% for b in branches %}<tr><td><a href="{% url 'orgs:branch' b.id %}">{{ b.name }}</a> <span class="small text-muted">{{ b.code }}</span></td><td class="small">{{ b.get_region_display }}</td>
+          <td><span class="badge {% if b.is_armed %}text-bg-success{% else %}text-bg-secondary{% endif %}">{{ b.get_arm_state_display }}</span></td>
+          <td>{{ b.n_devices }}</td><td>{% if b.n_active %}<span class="badge text-bg-danger">{{ b.n_active }}</span>{% else %}—{% endif %}</td></tr>
+        {% empty %}<tr><td colspan="5" class="text-muted text-center py-3">No branches yet.</td></tr>{% endfor %}
+      </tbody></table></div></div>
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-clock-history"></i>Recent incidents</div>
+      <div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0"><tbody>{% include "partials/_incident_rows.html" with incidents=recent %}</tbody></table></div></div>
+  </div>
+  <div class="col-xl-5">
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-people"></i>People with access
+      {% if can_manage_members %}<a href="{% url 'orgs:member_create' org.id %}" class="btn btn-sm btn-outline-light ms-auto"><i class="bi bi-person-plus"></i> Add</a>{% endif %}</div>
+      <ul class="list-group list-group-flush">
+        {% for m in members %}
+        <li class="list-group-item d-flex align-items-center gap-2 {% if not m.is_active %}opacity-50{% endif %}">
+          <div class="flex-grow-1"><b>{{ m.user.get_full_name|default:m.user.username }}</b>
+            <span class="badge text-bg-dark border">{{ m.role }}</span>
+            {% if m.is_on_call %}<span class="badge text-bg-danger">on-call</span>{% endif %}
+            {% if m.may_dispatch %}<span class="badge text-bg-primary" title="Can alert authorities"><i class="bi bi-telephone-forward"></i></span>{% endif %}
+            {% if m.can_arm_disarm %}<span class="badge text-bg-success" title="Can arm/disarm"><i class="bi bi-shield-lock"></i></span>{% endif %}
+            <div class="small text-muted">{{ m.user.profile.phone|default:"no phone" }} · {% if m.branches.all %}{{ m.branches.all|join:", " }}{% else %}all branches{% endif %}</div></div>
+          {% if can_manage_members %}<a href="{% url 'orgs:member_edit' org.id m.id %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>{% endif %}
+        </li>
+        {% empty %}<li class="list-group-item text-muted">No users yet.</li>{% endfor %}
+      </ul></div>
+    <div class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Business users can monitor, acknowledge, respond and (if permitted) alert authorities. Device and rule configuration is reserved for platform operators.</div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+  const m = EG.baseMap("orgMap"), pts = [];
+  {% for b in branches %}{% if b.has_location %}
+  L.marker([{{ b.latitude|stringformat:"s" }}, {{ b.longitude|stringformat:"s" }}], { icon: EG.icon("{% if b.n_active %}alarm{% elif b.is_armed %}armed{% else %}disarmed{% endif %}", "bi-building") })
+    .addTo(m).bindPopup('<a href="{% url "orgs:branch" b.id %}">{{ b.name|escapejs }}</a>'); pts.push([{{ b.latitude|stringformat:"s" }}, {{ b.longitude|stringformat:"s" }}]);
+  {% endif %}{% endfor %}
+  if (pts.length) m.fitBounds(L.latLngBounds(pts).pad(0.3), { maxZoom: 13 });
+</script>{% endblock %}

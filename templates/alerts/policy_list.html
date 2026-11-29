@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Escalation policies{% endblock %}{% block heading %}Escalation policies{% endblock %}
+{% block content %}
+<div class="d-flex mb-3"><p class="text-muted small m-0">A policy is a ladder: who is alerted, on which channels, and when authorities are called if nobody acknowledges.</p>
+  <a href="{% url 'alerts:policy_create' %}" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-plus-lg"></i> New policy</a></div>
+<div class="row g-3">
+{% for p in policies %}
+  <div class="col-lg-6"><div class="eg-card h-100">
+    <div class="eg-card-head"><i class="bi bi-diagram-3"></i><a href="{% url 'alerts:policy_edit' p.id %}">{{ p.name }}</a>
+      {% if p.is_default %}<span class="badge text-bg-primary">default</span>{% endif %}
+      {% if p.require_two_person_cancel %}<span class="badge text-bg-warning" title="Two-person cancel"><i class="bi bi-people"></i></span>{% endif %}
+      <span class="ms-auto small text-muted fw-normal">{{ p.organization.name|default:"Platform template" }}</span></div>
+    <div class="eg-card-body">
+      <div class="small text-muted mb-2">{{ p.description }}</div>
+      {% if p.alert_types %}<div class="mb-2">{% for t in p.alert_types %}<span class="eg-chip me-1">{{ t }}</span>{% endfor %}</div>{% endif %}
+      <ol class="mb-0 small">{% for s in p.steps.all %}
+        <li class="mb-1"><b>+{{ s.delay_seconds }}s</b> {{ s.name }} → {{ s.target_roles|join:", " }} via {{ s.channels|join:", " }}
+          {% if s.authorities.all %}<span class="text-danger"> · alerts {{ s.authorities.all|join:", " }}</span>{% endif %}
+          {% if s.only_if_unacknowledged %}<span class="text-muted"> (if unacknowledged)</span>{% endif %}</li>
+      {% endfor %}</ol>
+    </div></div></div>
+{% empty %}<div class="col-12 text-muted">No policies. Run <code>python manage.py seed_gambia</code>.</div>{% endfor %}
+</div>
+{% endblock %}
