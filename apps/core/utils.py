@@ -1,3 +1,4 @@
+import uuid
 from datetime import time
 from decimal import Decimal, InvalidOperation
 
@@ -6,6 +7,23 @@ from django.conf import settings
 
 def p_str(post, key, max_len=255, default=""):
     return (post.get(key, default) or "").strip()[:max_len]
+
+
+def as_uuid(value):
+    """The id as a UUID, or None for anything that is not one (empty, cut off, tampered with).
+    Filtering on None finds nothing, so callers answer "not found" instead of crashing."""
+    try:
+        return uuid.UUID(str(value or "").strip())
+    except ValueError:
+        return None
+
+
+def p_uuid(post, key):
+    return as_uuid(post.get(key))
+
+
+def p_uuids(post, key):
+    return [u for u in map(as_uuid, post.getlist(key)) if u]
 
 
 def p_bool(post, key):

@@ -8,6 +8,7 @@ from django.utils import timezone
 from django.views import View
 
 from apps.core.permissions import accessible_branches, accessible_orgs, is_platform_staff
+from apps.core.utils import as_uuid
 
 SEV_WEIGHT = {"critical": 10, "high": 6, "medium": 3, "low": 1, "info": 0}
 
@@ -29,7 +30,7 @@ class DashboardView(LoginRequiredMixin, View):
         from apps.devices.models import Device
 
         branches = accessible_branches(request.user).filter(is_active=True)
-        org_id = request.GET.get("org")
+        org_id = as_uuid(request.GET.get("org"))
         if org_id:
             branches = branches.filter(organization_id=org_id)
         incidents = Incident.objects.filter(branch__in=branches)
@@ -99,7 +100,7 @@ class MapDataView(LoginRequiredMixin, View):
 
         branches = accessible_branches(request.user).filter(is_active=True)
         if request.GET.get("org"):
-            branches = branches.filter(organization_id=request.GET["org"])
+            branches = branches.filter(organization_id=as_uuid(request.GET["org"]))
         active_by_branch = {}
         for inc in Incident.objects.filter(branch__in=branches, status__in=Incident.ACTIVE_STATUSES) \
                 .select_related("branch", "organization", "device"):

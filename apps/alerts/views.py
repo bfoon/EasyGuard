@@ -12,8 +12,8 @@ from django.views import View
 from apps.accounts.models import log_security
 from apps.core.constants import ALERT_TYPES, CHANNELS, SEVERITIES, TARGET_ROLES
 from apps.core.permissions import (StaffRequiredMixin, accessible_branches, accessible_orgs, can_dispatch,
-                                   can_respond, can_view_branch, is_platform_staff, require)
-from apps.core.utils import in_gambia, p_bool, p_decimal, p_int, p_str
+                                   can_respond, is_platform_staff, require)
+from apps.core.utils import as_uuid, in_gambia, p_bool, p_decimal, p_int, p_str, p_uuid, p_uuids
 
 from . import engine
 from .models import (Authority, AuthorityDispatch, EscalationPolicy, EscalationStep, Incident,
@@ -39,7 +39,7 @@ class IncidentListView(LoginRequiredMixin, View):
         if f["alert_type"]:
             qs = qs.filter(alert_type=f["alert_type"])
         if f["org"]:
-            qs = qs.filter(organization_id=f["org"])
+            qs = qs.filter(organization_id=as_uuid(f["org"]))
         if f["drill"] == "hide":
             qs = qs.filter(is_drill=False)
         if f["q"]:
@@ -126,18 +126,18 @@ class IncidentActionView(LoginRequiredMixin, View):
             engine.reopen(incident, user, note)
         elif action == "dispatch":
             require(can_dispatch(user, incident))
-            authority = get_object_or_404(Authority, pk=request.POST.get("authority"))
+            authority = get_object_or_404(Authority, pk=p_uuid(request.POST, "authority"))
             channels = request.POST.getlist("channels") or None
             engine.dispatch_authority(incident, authority, channels=channels, user=user)
             messages.warning(request, f"{authority.name} alerted.")
         elif action == "call_logged":
             require(can_dispatch(user, incident))
-            authority = get_object_or_404(Authority, pk=request.POST.get("authority"))
+            authority = get_object_or_404(Authority, pk=p_uuid(request.POST, "authority"))
             engine.log_manual_call(incident, authority, user, note)
             messages.success(request, f"Call to {authority.name} logged.")
         elif action == "dispatch_status":
             require(can_dispatch(user, incident))
-            d = get_object_or_404(AuthorityDispatch, pk=request.POST.get("dispatch"), incident=incident)
+            d = get_object_or_404(AuthorityDispatch, pk=p_uuid(request.POST, "dispatch"), incident=incident)
             status = request.POST.get("status")
             if status in dict(AuthorityDispatch.STATUSES):
                 d.status = status
@@ -170,14 +170,32 @@ class IncidentActionView(LoginRequiredMixin, View):
 
 
 class PanicView(LoginRequiredMixin, View):
-    def post(self, request):
-        from apps.orgs.models import Branch
+    """Whoever presses this must always learn whether the alarm went out."""
 
-        branch = get_object_or_404(Branch, pk=request.POST.get("branch"))
-        require(can_view_branch(request.user, branch))
+    def get(self, request):   # signed out in between: the login page leads back here without the form
+        messages.error(request, "NO alarm was raised: you had been signed out. Press PANIC again.")
+        return redirect("core:dashboard")
+
+    def post(self, request):
+        mine = accessible_branches(request.user).filter(is_active=True)
+        branch = mine.filter(pk=p_uuid(request.POST, "branch")).first()
+        if branch is None and not request.POST.get("branch"):
+            only = list(mine[:2])
+            branch = only[0] if len(only) == 1 else None     # no choice made, but there is only one it can be
+        if branch is None:
+            if mine.exists():
+                messages.error(request, "NO alarm was raised: choose the branch, then press PANIC again.")
+            else:
+                messages.error(request, "NO alarm was raised: there is no active branch on your account yet. "
+                                        + ("Add a business and a branch first." if is_platform_staff(request.user)
+                                           else "Ask your administrator for access, and call the police yourself if you are in danger."))
+            return redirect("orgs:list" if is_platform_staff(request.user) and not mine.exists() else "core:dashboard")
         incident = engine.raise_panic(branch, request.user, silent=p_bool(request.POST, "silent"),
                                       note=p_str(request.POST, "note", 1000), is_drill=p_bool(request.POST, "drill"))
         messages.error(request, f"{'Silent duress' if incident.is_silent else 'Panic'} alarm raised – {incident.ref}")
+        if not incident.notifications.exists():
+            messages.error(request, "It reached NOBODY yet: no one is set up to be alerted for this branch. Phone for help now, "
+                                    "and add people to the business afterwards.")
         return redirect("alerts:incident", pk=incident.pk)
 
 
@@ -247,7 +265,7 @@ class AuthorityFormView(StaffRequiredMixin, View):
         a.is_active = p_bool(request.POST, "is_active")
         from apps.orgs.models import Organization
 
-        a.organization = Organization.objects.filter(pk=request.POST.get("organization") or None).first()
+        a.organization = Organization.objects.filter(pk=p_uuid(request.POST, "organization")).first()
         if not a.name or a.kind not in dict(Authority.KINDS):
             messages.error(request, "Name and type are required.")
             return render(request, "alerts/authority_form.html", self._ctx(a))
@@ -289,12 +307,12 @@ class PolicyFormView(StaffRequiredMixin, View):
         action = request.POST.get("action", "save")
 
         if action == "delete_step" and pk:
-            EscalationStep.objects.filter(pk=request.POST.get("step"), policy=policy).delete()
+            EscalationStep.objects.filter(pk=p_uuid(request.POST, "step"), policy=policy).delete()
             messages.success(request, "Step removed.")
             return redirect("alerts:policy_edit", pk=pk)
 
         if action == "save_step" and pk:
-            step = EscalationStep.objects.filter(pk=request.POST.get("step") or None, policy=policy).first() \
+            step = EscalationStep.objects.filter(pk=p_uuid(request.POST, "step"), policy=policy).first() \
                 or EscalationStep(policy=policy)
             step.name = p_str(request.POST, "name", 120)
             step.order = p_int(request.POST, "order", 1, 1, 50)
@@ -305,14 +323,14 @@ class PolicyFormView(StaffRequiredMixin, View):
             step.channels = [c for c in request.POST.getlist("channels") if c in dict(CHANNELS)]
             step.authority_channels = [c for c in request.POST.getlist("authority_channels") if c in dict(CHANNELS)]
             step.save()
-            step.authorities.set(Authority.objects.filter(id__in=request.POST.getlist("authorities")))
+            step.authorities.set(Authority.objects.filter(id__in=p_uuids(request.POST, "authorities")))
             log_security(request, "config_change", f"policy step saved: {step}")
             messages.success(request, "Step saved.")
             return redirect("alerts:policy_edit", pk=pk)
 
         policy.name = p_str(request.POST, "name", 120)
         policy.description = p_str(request.POST, "description", 2000)
-        policy.organization = Organization.objects.filter(pk=request.POST.get("organization") or None).first()
+        policy.organization = Organization.objects.filter(pk=p_uuid(request.POST, "organization")).first()
         policy.require_two_person_cancel = p_bool(request.POST, "require_two_person_cancel")
         policy.require_resolution_note = p_bool(request.POST, "require_resolution_note")
         policy.is_default = p_bool(request.POST, "is_default")

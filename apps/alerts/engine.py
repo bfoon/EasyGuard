@@ -3,11 +3,13 @@ The alarm engine: turns device data-points into incidents, runs escalation
 ladders, notifies people and alerts authorities.
 """
 import logging
+import threading
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import connection, transaction
+from django.db.models import Q
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -100,12 +102,33 @@ def resolve_targets(incident, roles):
         if m.role in roles or ("on_call" in roles and m.is_on_call):
             users[m.user_id] = m.user
     if "platform" in roles:
-        for u in User.objects.filter(is_active=True, profile__is_platform_staff=True).select_related("profile"):
+        # the same people as core.permissions.is_platform_staff: an administrator counts as the control room
+        for u in User.objects.filter(Q(profile__is_platform_staff=True) | Q(is_superuser=True), is_active=True) \
+                .select_related("profile"):
             users[u.id] = u
     return list(users.values())
 
 
 # ===================================================================== notifications
+def queue(task, *args):
+    """Hand a message to the worker. When the queue (Redis) is down it is sent from here instead, in the background:
+    a broken queue must neither stop the other messages of an alarm nor show an error to whoever raised it."""
+    try:
+        task.delay(*args)
+    except Exception:  # noqa: BLE001
+        log.exception("Queue is down: sending %s directly", task.name)
+        threading.Thread(target=_send_now, args=(task, args), daemon=True).start()
+
+
+def _send_now(task, args):
+    try:
+        task.run(*args)
+    except Exception:  # noqa: BLE001
+        log.exception("Sending %s directly failed too", task.name)
+    finally:
+        connection.close()
+
+
 def notify_users(incident, users, channels, headline=None):
     from . import tasks
 
@@ -130,16 +153,16 @@ def notify_users(incident, users, channels, headline=None):
             emails.append(user.email)
         if profile and profile.phone:
             if "sms" in channels and profile.notify_sms:
-                tasks.send_sms_task.delay(profile.phone, f"{headline}\n{body}")
+                queue(tasks.send_sms_task, profile.phone, f"{headline}\n{body}")
                 summary["sms"] += 1
             if "voice" in channels and profile.notify_voice:
-                tasks.place_call_task.delay(profile.phone, spoken_text(incident))
+                queue(tasks.place_call_task, profile.phone, spoken_text(incident))
                 summary["voice"] += 1
         if profile and "whatsapp" in channels and profile.notify_whatsapp and (profile.whatsapp or profile.phone):
-            tasks.send_whatsapp_task.delay(profile.whatsapp or profile.phone, f"🚨 {headline}\n{body}")
+            queue(tasks.send_whatsapp_task, profile.whatsapp or profile.phone, f"🚨 {headline}\n{body}")
             summary["whatsapp"] += 1
     if emails:
-        tasks.send_incident_email_task.delay(str(incident.id), emails, headline)
+        queue(tasks.send_incident_email_task, str(incident.id), emails, headline)
         summary["email"] = len(emails)
     names = ", ".join(sorted({(u.get_full_name() or u.get_username()) for u in users}))[:400]
     sent = ", ".join(f"{k}:{v}" for k, v in summary.items() if v)
@@ -177,7 +200,7 @@ def dispatch_authority(incident, authority, channels=None, user=None, automatic=
     for ch in wanted:
         d = AuthorityDispatch.objects.create(incident=incident, authority=authority, channel=ch, status="sent",
                                              automatic=automatic, by=user, detail="queued")
-        tasks.deliver_dispatch_task.delay(str(d.id))
+        queue(tasks.deliver_dispatch_task, str(d.id))
         created.append(d)
     who = "automatically" if automatic else f"by {user.get_full_name() or user.get_username()}" if user else ""
     log_event(incident, "dispatch", f"{authority.name} alerted {who} via {', '.join(wanted) or 'manual call'}",
@@ -276,7 +299,10 @@ def start_escalation(incident_id):
         return
     run_due_steps(incident.id)
     for step in incident.policy.steps.filter(delay_seconds__gt=0):
-        tasks.escalate_incident.apply_async(args=[str(incident.id)], countdown=step.delay_seconds + 1)
+        try:
+            tasks.escalate_incident.apply_async(args=[str(incident.id)], countdown=step.delay_seconds + 1)
+        except Exception:  # noqa: BLE001 - sweep_escalations picks it up when the queue is back
+            log.exception("Escalation of %s could not be scheduled", incident.ref)
 
 
 def run_due_steps(incident_id):

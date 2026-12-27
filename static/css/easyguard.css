@@ -179,3 +179,5 @@ a { color: #7fb0ff; }
 /* ---------- dark "Night ops" rendering of standard OSM tiles */
 .leaflet-tile-pane .eg-tiles-dark { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(88%) saturate(60%); }
 .leaflet-container { background: #0a1324; }
+
+.eg-panic-btn:disabled { opacity: .35; filter: grayscale(.8); cursor: not-allowed; animation: none; }

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/leaflet/leaflet.css' %}">
   <link rel="stylesheet" href="{% static 'css/easyguard.css' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
   {% block head %}{% endblock %}
 </head>
 <body>
@@ -90,10 +91,16 @@
       <div class="modal-header border-danger"><h5 class="modal-title text-danger"><i class="bi bi-exclamation-octagon-fill"></i> Raise panic alarm</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
-        <label class="form-label">Branch</label>
-        <select name="branch" class="form-select mb-3" required>
-          {% for b in panic_branches %}<option value="{{ b.id }}">{{ b.organization.name }} — {{ b.name }}</option>{% empty %}<option value="">No branch access</option>{% endfor %}
+        {% if panic_branches %}
+        <label class="form-label" for="pBranch">Branch</label>
+        <select name="branch" id="pBranch" class="form-select mb-3" required>
+          {% if panic_branches|length > 1 %}<option value="">Choose the branch…</option>{% endif %}
+          {% for b in panic_branches %}<option value="{{ b.id }}">{{ b.organization.name }} — {{ b.name }}</option>{% endfor %}
         </select>
+        {% else %}
+        <div class="alert alert-warning"><b>The panic button cannot work yet:</b> there is no active branch on your account.
+          {% if is_staff_operator %}<a href="{% url 'orgs:list' %}" class="alert-link">Add a business and a branch</a>{% else %}Ask your administrator for access.{% endif %}</div>
+        {% endif %}
         <textarea name="note" class="form-control mb-3" rows="2" placeholder="What is happening? (optional)"></textarea>
         <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="silent" id="pSilent">
           <label class="form-check-label" for="pSilent"><b>Silent duress</b> – no on-site siren, staff &amp; control room only</label></div>
@@ -101,8 +108,8 @@
           <label class="form-check-label" for="pDrill">This is a drill (authorities will not be contacted)</label></div>
       </div>
       <div class="modal-footer border-danger">
-        <button class="eg-panic-btn eg-panic-hold w-100 py-3 fs-5" data-hold="2000"><span class="eg-hold-fill"></span>
-          <span class="position-relative">PRESS &amp; HOLD 2 SECONDS</span></button>
+        <button class="eg-panic-btn eg-panic-hold w-100 py-3 fs-5" data-hold="2000" {% if not panic_branches %}disabled{% endif %}><span class="eg-hold-fill"></span>
+          <span class="position-relative" data-hold-text>PRESS &amp; HOLD 2 SECONDS</span></button>
       </div>
     </form>
   </div>
@@ -117,6 +124,7 @@
 <script>
   window.EG_CONFIG = {
     tiles: JSON.parse(document.getElementById("egTiles").textContent),
+    now: "{% now 'c' %}",
     geo: "{% static 'geo/gambia.json' %}",
     authenticated: {% if user.is_authenticated %}true{% else %}false{% endif %},
     siren: {% if user.is_authenticated and user.profile.play_siren %}true{% else %}false{% endif %},

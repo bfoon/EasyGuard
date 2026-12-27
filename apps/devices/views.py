@@ -16,7 +16,7 @@ from apps.accounts.models import log_security
 from apps.core.constants import ALERT_TYPES, SEVERITIES
 from apps.core.permissions import (StaffRequiredMixin, accessible_branches, can_view_branch,
                                    is_platform_staff, require)
-from apps.core.utils import in_gambia, p_bool, p_decimal, p_int, p_str
+from apps.core.utils import in_gambia, p_bool, p_decimal, p_int, p_str, p_uuid
 
 from .models import Device, TriggerRule
 from .services import (apply_recommended_rules, ingest_status, send_command, sync_device)
@@ -103,7 +103,7 @@ class DeviceFormView(StaffRequiredMixin, View):
         device = get_object_or_404(Device, pk=pk) if pk else Device(installed_by=request.user)
         for f in self.TEXT:
             setattr(device, f, p_str(request.POST, f, 2000 if f == "notes" else 160))
-        branch = accessible_branches(request.user).filter(pk=request.POST.get("branch")).first()
+        branch = accessible_branches(request.user).filter(pk=p_uuid(request.POST, "branch")).first()
         if not branch:
             messages.error(request, "Choose a branch.")
             return render(request, "devices/device_form.html", self._ctx(device))
@@ -193,7 +193,7 @@ class RuleView(StaffRequiredMixin, View):
         device = get_object_or_404(Device, pk=pk)
         action = request.POST.get("action", "save")
         if action in ("delete", "toggle"):
-            rule = get_object_or_404(TriggerRule, pk=request.POST.get("rule"), device=device)
+            rule = get_object_or_404(TriggerRule, pk=p_uuid(request.POST, "rule"), device=device)
             if action == "delete":
                 rule.delete()
                 messages.success(request, "Rule deleted.")
@@ -201,7 +201,7 @@ class RuleView(StaffRequiredMixin, View):
                 rule.is_active = not rule.is_active
                 rule.save(update_fields=["is_active"])
             return redirect("devices:detail", pk=pk)
-        rule = TriggerRule.objects.filter(pk=request.POST.get("rule"), device=device).first() \
+        rule = TriggerRule.objects.filter(pk=p_uuid(request.POST, "rule"), device=device).first() \
             if request.POST.get("rule") else TriggerRule(device=device)
         rule.name = p_str(request.POST, "name", 120) or "Trigger"
         rule.dp_code = p_str(request.POST, "dp_code", 80)
@@ -215,7 +215,7 @@ class RuleView(StaffRequiredMixin, View):
         rule.is_silent = p_bool(request.POST, "is_silent")
         from apps.alerts.models import EscalationPolicy
 
-        rule.policy = EscalationPolicy.objects.filter(pk=request.POST.get("policy") or None).first()
+        rule.policy = EscalationPolicy.objects.filter(pk=p_uuid(request.POST, "policy")).first()
         if not rule.dp_code:
             messages.error(request, "Data-point code is required.")
             return redirect("devices:detail", pk=pk)
@@ -251,7 +251,7 @@ class TuyaImportView(StaffRequiredMixin, View):
         })
 
     def post(self, request):
-        branch = accessible_branches(request.user).filter(pk=request.POST.get("branch")).first()
+        branch = accessible_branches(request.user).filter(pk=p_uuid(request.POST, "branch")).first()
         if not branch:
             messages.error(request, "Choose a branch to import into.")
             return redirect("devices:tuya_import")

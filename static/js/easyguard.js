@@ -134,24 +134,22 @@
   }
 
   // ------------------------------------------------------------ WebSocket with fallback
-  let ws = null, backoff = 1000, pingTimer = null, pollTimer = null, lastPoll = new Date().toISOString();
+  let ws = null, backoff = 1000, pingTimer = null, pollTimer = null, lastPoll = cfg.now || new Date().toISOString(), wasLost = false;
   function setStatus(ok, text) {
     const el = document.getElementById("egWsStatus");
     if (!el) return;
     el.innerHTML = `<span class="eg-dot ${ok ? "ok" : "bad"}"></span>${EG.esc(text)}`;
   }
-  function startPolling() {
-    if (pollTimer) return;
-    pollTimer = setInterval(() => {
+  function poll() {
       fetch(`/alerts/notifications/feed/?since=${encodeURIComponent(lastPoll)}`, { credentials: "same-origin" })
-        .then((r) => r.json()).then((d) => {
-          lastPoll = d.now;
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => {
+          lastPoll = d.now || lastPoll;
           (d.items || []).reverse().forEach((n) => onNotification(n, n.severity === "critical"));
           setBadge(0, d.unread);
           if ((d.items || []).length) document.dispatchEvent(new CustomEvent("eg:incident", { detail: {} }));
         }).catch(() => {});
-    }, 15000);
   }
+  function startPolling() { if (!pollTimer) pollTimer = setInterval(poll, 15000); }
   function stopPolling() { clearInterval(pollTimer); pollTimer = null; }
 
   function connect() {
@@ -160,11 +158,12 @@
     try { ws = new WebSocket(`${proto}://${location.host}/ws/alerts/`); } catch (e) { startPolling(); return; }
     ws.onopen = () => {
       backoff = 1000; setStatus(true, "Live"); stopPolling();
+      if (wasLost) { wasLost = false; poll(); }        // alarms raised while the line was down
       pingTimer = setInterval(() => ws.readyState === 1 && ws.send(JSON.stringify({ type: "ping" })), 25000);
     };
     ws.onmessage = (e) => { try { onMessage(JSON.parse(e.data)); } catch (err) { console.error(err); } };
     ws.onclose = () => {
-      clearInterval(pingTimer); setStatus(false, "Reconnecting…"); startPolling();
+      clearInterval(pingTimer); wasLost = true; setStatus(false, "Reconnecting…"); startPolling();
       setTimeout(connect, backoff); backoff = Math.min(backoff * 2, 30000);
     };
   }
@@ -347,13 +346,24 @@
   function wireHold(btn) {
     const ms = parseInt(btn.dataset.hold || "1500", 10);
     const fill = btn.querySelector(".eg-hold-fill");
-    let timer = null;
+    let timer = null, sent = false;
+    const form = btn.closest("form");
+    const send = () => {                       // form.submit() skips the page's own checks, so make them here
+      if (sent || !form.reportValidity()) return;
+      sent = true; btn.disabled = true;        // one press, one alarm, also on a slow line
+      const t = btn.querySelector("[data-hold-text]");
+      if (t) t.textContent = "SENDING…";
+      form.submit();
+    };
+    window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     const start = (e) => {
       e.preventDefault();
+      if (sent || btn.disabled || !form.reportValidity()) return;
       if (fill) { fill.style.transition = `width ${ms}ms linear`; fill.style.width = "100%"; }
-      timer = setTimeout(() => { btn.closest("form").submit(); }, ms);
+      timer = setTimeout(send, ms);
     };
     const cancel = () => {
+      if (sent) return;
       clearTimeout(timer);
       if (fill) { fill.style.transition = "none"; fill.style.width = "0"; }
     };

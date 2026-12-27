@@ -8,7 +8,7 @@ from django.views import View
 from apps.accounts.models import log_security
 from apps.core.permissions import (StaffRequiredMixin, accessible_orgs, can_arm, can_manage_members,
                                    can_view_branch, is_platform_staff, require)
-from apps.core.utils import in_gambia, p_bool, p_decimal, p_str, p_time
+from apps.core.utils import in_gambia, p_bool, p_decimal, p_str, p_time, p_uuids
 
 from .models import Branch, Membership, Organization
 
@@ -207,7 +207,7 @@ class MemberFormView(LoginRequiredMixin, View):
             member.can_dispatch_authorities = p_bool(request.POST, "can_dispatch_authorities")
             member.can_arm_disarm = p_bool(request.POST, "can_arm_disarm")
         member.save()
-        ids = request.POST.getlist("branches")
+        ids = p_uuids(request.POST, "branches")
         member.branches.set(org.branches.filter(id__in=ids))
         log_security(request, "access_change", f"{user} -> {org} as {role}")
         messages.success(request, f"Access saved for {user.get_username()}.")
