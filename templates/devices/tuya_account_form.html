@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% load static %}{% block title %}Tuya account{% endblock %}{% block heading %}{% if a.created_at %}Edit {{ a.label }}{% else %}Add a Tuya account{% endif %}{% endblock %}
+{% block content %}
+{% if insecure %}<div class="alert alert-warning small"><i class="bi bi-unlock"></i> <b>This page is open over plain http.</b> The Access Secret and your password can be read on the way to the server. Open EasyGuard over https before you enter them.</div>{% endif %}
+<form method="post" id="tuyaForm" class="row g-3" data-try="{% url 'devices:tuya_try' %}" data-devices="{{ devices }}" autocomplete="off">{% csrf_token %}
+  {% if a.created_at %}<input type="hidden" name="account" value="{{ a.pk }}">{% endif %}
+  <div class="col-lg-8">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-key"></i>Project keys</div><div class="eg-card-body row g-3">
+      <div class="col-12"><label class="form-label" for="fLabel">Name for this account</label><input id="fLabel" name="label" class="form-control" maxlength="80" value="{{ a.label }}" placeholder="Easy Solutions main project" required></div>
+      <div class="col-md-6"><label class="form-label" for="fId">Access ID / Client ID</label><input id="fId" name="access_id" class="form-control font-mono" maxlength="80" value="{{ a.access_id }}" spellcheck="false" autocomplete="off" required></div>
+      <div class="col-md-6"><label class="form-label" for="fSecret">Access Secret / Client Secret</label>
+        <input id="fSecret" name="access_secret" type="password" class="form-control font-mono" maxlength="200" autocomplete="new-password" {% if a.created_at %}placeholder="Saved. Leave empty to keep it"{% else %}required{% endif %}>
+        <div class="form-text">Stored encrypted. It is never shown again.</div></div>
+    </div></div>
+
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-globe-europe-africa"></i>Data centre
+      <button type="button" class="btn btn-sm btn-outline-info ms-auto" id="tuyaFind"><i class="bi bi-search"></i> Find my data centre</button></div><div class="eg-card-body">
+      <div class="eg-centres">
+        {% for k, d in centres.items %}<label class="eg-centre" data-centre="{{ k }}"><input type="radio" name="data_centre" value="{{ k }}" {% if a.data_centre == k %}checked{% endif %}>
+          <b>{{ d.name }}</b><span>{{ d.place }}</span><em>{{ d.hint }}</em></label>{% endfor %}
+        <label class="eg-centre" data-centre="custom"><input type="radio" name="data_centre" value="custom" {% if a.data_centre == custom %}checked{% endif %}><b>Custom address</b><span>For any other centre</span><em></em></label>
+      </div>
+      <div class="row g-2 mt-1" id="tuyaCustom" hidden>
+        <div class="col-md-6"><label class="form-label" for="fEp">API address</label><input id="fEp" name="endpoint" class="form-control font-mono" value="{{ a.endpoint }}" placeholder="https://"></div>
+        <div class="col-md-6"><label class="form-label" for="fMq">Push address (optional)</label><input id="fMq" name="mq_endpoint" class="form-control font-mono" value="{{ a.mq_endpoint }}" placeholder="wss://"></div></div>
+    </div></div>
+
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-speedometer2"></i>Speed and Tuya plan</div><div class="eg-card-body row g-3">
+      <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="push_enabled" id="fPush" {% if a.push_enabled %}checked{% endif %}><label class="form-check-label" for="fPush"><b>Real-time push</b>: alarms arrive in about a second. Needs Message Service in the Tuya project.</label></div></div>
+      <div class="col-md-4"><label class="form-label" for="fPoll">Also check every (seconds)</label><input id="fPoll" name="poll_seconds" type="number" min="5" max="{{ max_poll }}" class="form-control" value="{{ a.poll_seconds }}" required><div class="form-text">5 to {{ max_poll }}</div></div>
+      <div class="col-md-4"><label class="form-label" for="fPlan">Calls per month in your plan</label><input id="fPlan" name="plan_calls" type="number" min="1" class="form-control" value="{{ a.plan_calls }}" required><div class="form-text">Trial: 26,000</div></div>
+      <div class="col-md-4"><label class="form-label" for="fEnv">Push channel</label><select id="fEnv" name="mq_env" class="form-select"><option value="event">Production</option><option value="event-test" {% if a.mq_env == "event-test" %}selected{% endif %}>Test</option></select></div>
+      <div class="col-12"><div class="eg-meter" id="tuyaMeter"><span></span></div><div class="small mt-1" id="tuyaMeterText" aria-live="polite"></div></div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="eg-card mb-3"><div class="eg-card-head"><i class="bi bi-activity"></i>Test
+      <button type="button" class="btn btn-sm btn-outline-info ms-auto" id="tuyaTest">Test without saving</button></div>
+      <div class="eg-card-body"><ul class="eg-steps" id="tuyaSteps" aria-live="polite">{% if result %}{% include "devices/_tuya_steps.html" with steps=result.steps %}{% endif %}</ul>
+        <div class="small text-muted" id="tuyaChecked">{% if not result %}Signs in, counts the devices, and checks that this account can see the ones you already registered.{% endif %}</div></div></div>
+    <div class="eg-card mb-3"><div class="eg-card-body">
+      <label class="form-label" for="fPw">Your EasyGuard password</label><input id="fPw" type="password" name="confirm_password" class="form-control mb-3" autocomplete="current-password" required>
+      {% if offer_force %}<div class="form-check mb-3"><input class="form-check-input" type="checkbox" name="force" id="fForce"><label class="form-check-label" for="fForce">Use it even though the test failed. Real alarms may stop.</label></div>{% endif %}
+      {% if a.is_active %}<button name="action" value="connect" class="btn btn-primary w-100">Save changes</button>
+      {% else %}<button name="action" value="connect" class="btn btn-primary w-100">Save and connect</button>
+      <button name="action" value="save" class="btn btn-outline-light w-100 mt-2">Save for later</button>{% endif %}
+      <a href="{% url 'devices:tuya' %}" class="btn btn-link w-100 mt-1">Cancel</a>
+    </div></div>
+    <details class="eg-card" {% if not a.created_at %}open{% endif %}><summary class="eg-card-head">Where do I find these?</summary><ol class="small text-muted mb-0 py-3 pe-3">
+      <li>Sign in at <a href="https://platform.tuya.com" target="_blank" rel="noopener">platform.tuya.com</a> and open Cloud, then your project (or create one).</li>
+      <li>Copy Access ID and Access Secret from its Overview page.</li>
+      <li>Under Service API, subscribe to IoT Core and Authorization Token Management.</li>
+      <li>Under Devices, link the Smart Life app account that owns the alarms.</li>
+      <li>Switch on Message Service for real-time push.</li></ol></details>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/tuya.js' %}"></script>{% endblock %}

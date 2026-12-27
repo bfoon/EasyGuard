@@ -48,11 +48,10 @@ services:
     command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
 
   # Real-time push from Tuya Cloud (Pulsar message service). Enable the
-  # "Message Service" in your Tuya cloud project, then start with:
-  #   docker compose --profile tuya up -d
+  # "Message Service" in your Tuya cloud project. It waits quietly until an
+  # account is connected in the app (Configure > Tuya connection).
   tuya-listener:
     <<: *app
-    profiles: ["tuya"]
     command: python manage.py tuya_listen
 
 volumes:

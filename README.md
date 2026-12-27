@@ -17,11 +17,7 @@ docker compose exec web python manage.py createsuperuser
 
 Open http://localhost:8000. Demo users are `admin`, `operator`, `owner`, `manager`, `responder` and `viewer`, all with password `EasyGuard!2026`.
 
-To get real-time push from Smart Life (rather than polling every 15 s):
-
-```bash
-docker compose --profile tuya up -d tuya-listener
-```
+Connect Smart Life in the app: **Configure → Tuya connection**. Nothing has to be restarted.
 
 ### Local development (no Docker, no Redis)
 
@@ -49,7 +45,7 @@ python manage.py simulate_alarm --name "Front door" --reset
 1. Create a **Cloud Development project** at https://platform.tuya.com. For The Gambia the data centre is usually **Central Europe**, which means endpoint `https://openapi.tuyaeu.com`.
 2. Subscribe the project to **IoT Core** and **Authorization Token Management**. Enable **Message Service** if you want instant push.
 3. Go to **Devices → Link App Account** and scan the QR code with the Smart Life account that owns the alarm.
-4. Put `TUYA_ACCESS_ID` and `TUYA_ACCESS_SECRET` in `.env`, then restart.
+4. In EasyGuard, open **Configure → Tuya connection → Add account** and enter the Access ID and Secret. *Find my data centre* tries all six centres; the account is tested before it replaces the present one. Accounts are entered by platform administrators (superusers); operators see the state and can run a check. Without an account in the app, the `TUYA_*` values of `.env` are used.
 5. In EasyGuard, open **Import from Smart Life**, pick a branch, tick the devices and import. Each imported device gets synced (its data-point spec and status) and receives recommended trigger rules.
 
 Devices report to EasyGuard in three ways:
@@ -57,7 +53,7 @@ Devices report to EasyGuard in three ways:
 | Path | Latency | Notes |
 |---|---|---|
 | `tuya-listener` (Pulsar push) | ~1 s | Best option. Needs Message Service enabled |
-| Celery beat poll | `TUYA_POLL_SECONDS` (15 s) | Always on as a fallback |
+| Celery beat poll | set per account in the app (`TUYA_POLL_SECONDS` for the `.env` account) | Always on as a fallback |
 | Signed webhook `POST /devices/api/ingest/` | instant | For local gateways, Home Assistant and similar |
 
 Webhook format:
@@ -101,7 +97,8 @@ See `.env.example`. Key settings:
 
 | Variable | Purpose |
 |---|---|
-| `TUYA_ACCESS_ID`, `TUYA_ACCESS_SECRET`, `TUYA_ENDPOINT`, `TUYA_MQ_ENDPOINT` | Smart Life cloud project |
+| `TUYA_ACCESS_ID`, `TUYA_ACCESS_SECRET`, `TUYA_ENDPOINT`, `TUYA_MQ_ENDPOINT` | Optional: used while no account is active under **Tuya connection** |
+| `DJANGO_SECRET_KEY` | Also encrypts the Tuya secrets saved in the app. After changing it, enter them again |
 | `EMAIL_*` | SMTP for alert emails |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, `TWILIO_WHATSAPP_FROM` | SMS, voice calls, WhatsApp |
 | `SITE_URL` | Used for links in emails and SMS |

@@ -10,21 +10,41 @@ log = logging.getLogger(__name__)
 
 
 @shared_task(ignore_result=True)
+def tuya_poll_tick():
+    """Runs every 5 seconds and polls when the interval chosen in the app has passed."""
+    from .tuya_config import DUE_KEY, get_config
+
+    cfg = get_config()
+    if cfg.usable and cache.add(DUE_KEY, 1, timeout=max(cfg.poll_seconds - 1, 1)):
+        poll_tuya_devices()
+
+
+@shared_task(ignore_result=True)
 def poll_tuya_devices():
     from .models import Device
     from .services import ingest_status
     from .tuya import TuyaCloud, TuyaError
+    from .tuya_config import get_config, note_poll
 
-    cloud = TuyaCloud()
-    if not cloud.configured:
+    cfg = get_config()
+    if not cfg.usable:
         return
-    if not cache.add("lock:poll_tuya", 1, timeout=max(settings.TUYA_POLL_SECONDS, 10)):
+    cloud = TuyaCloud(config=cfg)
+    if not cache.add("lock:poll_tuya", 1, timeout=max(cfg.poll_seconds, 120)):
         return  # previous poll still running
     try:
+        try:
+            cloud.token()
+        except TuyaError as exc:  # refused as a whole: do not ask again for every device
+            log.warning("Tuya sign-in failed: %s", exc)
+            note_poll(cfg, error=exc)
+            return
         devices = {d.tuya_device_id: d for d in Device.objects.filter(is_active=True, is_simulated=False)
                    .exclude(tuya_device_id="").select_related("branch__organization")}
         if not devices:
+            note_poll(cfg)
             return
+        failure = ""
         try:
             statuses = cloud.batch_status(devices.keys())
         except TuyaError as exc:
@@ -35,6 +55,9 @@ def poll_tuya_devices():
                     statuses[tid] = cloud.get_status(tid)
                 except TuyaError as e:
                     log.warning("Status for %s failed: %s", tid, e)
+                    failure = e
+        note_poll(cfg, error="" if statuses else failure, responded=sum(1 for t in statuses if t in devices),
+                  total=len(devices))
         for tid, status in statuses.items():
             dev = devices.get(tid)
             if dev is not None and status:
@@ -57,9 +80,14 @@ def check_device_health():
     from apps.alerts.realtime import broadcast_device_update
 
     from .models import Device
+    from .tuya_config import get_config
 
     cutoff = timezone.now() - timedelta(seconds=settings.DEVICE_OFFLINE_AFTER_SECONDS)
     stale = Device.objects.filter(is_active=True, online=True, last_seen__lt=cutoff, is_simulated=False)
+    cfg = get_config()
+    if cfg.paused or (cfg.active_since and cfg.active_since > cutoff):
+        # paused, or just switched on: silence from Tuya devices says nothing about the devices yet
+        stale = stale.filter(tuya_device_id="")
     for dev in stale.select_related("branch__organization"):
         dev.online = False
         dev.save(update_fields=["online"])

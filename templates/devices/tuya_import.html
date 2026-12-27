@@ -6,9 +6,9 @@
     <li>Create a Cloud Development project at <a href="https://platform.tuya.com" target="_blank" rel="noopener">platform.tuya.com</a> (data centre: <b>Central Europe</b>).</li>
     <li>Subscribe the project to <i>IoT Core</i> and <i>Authorization Token Management</i>; enable <i>Message Service</i> for instant push.</li>
     <li>Devices → Link App Account → scan the QR code with the Smart Life app account that owns the alarm.</li>
-    <li>Put the Access ID / Secret in <code>.env</code> (<code>TUYA_ACCESS_ID</code>, <code>TUYA_ACCESS_SECRET</code>) and restart.</li>
+    <li>Enter the Access ID and Secret under <a href="{% url 'devices:tuya' %}">Tuya connection</a>. No restart is needed.</li>
   </ol></div></div>
-{% if error %}<div class="alert alert-warning">{{ error }}</div>{% endif %}
+{% if error %}<div class="alert alert-warning">{{ error }} <a class="alert-link" href="{% url 'devices:tuya' %}">Open Tuya connection</a></div>{% endif %}
 {% if rows %}
 <form method="post" class="eg-card">{% csrf_token %}
   <div class="eg-card-head"><i class="bi bi-cloud"></i>{{ rows|length }} device(s) in your cloud project

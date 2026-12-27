@@ -7,10 +7,13 @@ import base64
 import hashlib
 import json
 import logging
+import threading
 import time
 
-from django.conf import settings
 from django.core.management.base import BaseCommand
+from django.db import close_old_connections, connection
+
+from apps.devices.tuya_config import get_config, note_listener
 
 log = logging.getLogger("tuya.mq")
 
@@ -74,18 +77,63 @@ class Command(BaseCommand):
     help = "Listen for real-time Smart Life / Tuya device events (Pulsar message service)."
 
     def handle(self, *args, **o):
+        """Follows the account chosen in the app: waits while there is none and
+        reconnects by itself when it is changed, paused or resumed."""
+        backoff, last_wait = 1, None
+        while True:
+            try:
+                close_old_connections()
+                cfg = get_config()
+            except Exception as exc:  # noqa: BLE001 - database not ready yet
+                log.warning("Cannot read the Tuya connection: %s", exc)
+                time.sleep(5)
+                continue
+            if not cfg.wants_push:
+                if last_wait != cfg.fingerprint:
+                    self.stdout.write("Waiting: no Tuya account with real-time push is active")
+                    last_wait = cfg.fingerprint
+                note_listener("waiting", fp=cfg.fingerprint)
+                time.sleep(5)
+                continue
+            last_wait = None
+            backoff = 1 if self.listen(cfg) else min(backoff * 2, 60)
+            self.pause(backoff, cfg.fingerprint)
+
+    def pause(self, seconds, fingerprint):
+        """Wait before the next try, but not when the account was changed meanwhile."""
+        end = time.time() + seconds
+        while time.time() < end:
+            time.sleep(min(5, max(end - time.time(), 0)))
+            try:
+                if get_config().fingerprint != fingerprint:
+                    return
+            except Exception:  # noqa: BLE001
+                return
+
+    def listen(self, cfg):
+        """One connection, until it drops or the account changes. True if it was up."""
         import websocket
 
-        access_id, secret = settings.TUYA_ACCESS_ID, settings.TUYA_ACCESS_SECRET
-        if not (access_id and secret):
-            self.stderr.write("TUYA_ACCESS_ID / TUYA_ACCESS_SECRET not set")
-            return
-        env = settings.TUYA_MQ_ENV
+        access_id, secret, env, fp = cfg.access_id, cfg.access_secret, cfg.mq_env, cfg.fingerprint
         suffix = "-test" if env == "event-test" else ""
-        url = (f"{settings.TUYA_MQ_ENDPOINT.rstrip('/')}/ws/v2/consumer/persistent/{access_id}/out/{env}/"
+        url = (f"{cfg.mq_endpoint.rstrip('/')}/ws/v2/consumer/persistent/{access_id}/out/{env}/"
                f"{access_id}-sub{suffix}?ackTimeoutMillis=3000&subscriptionType=Failover")
         password = _md5(access_id + _md5(secret))[8:24]
-        backoff = 1
+        seen = {"up": False, "state": "connecting", "detail": ""}
+        done = threading.Event()
+
+        def mark(state, detail=""):
+            seen.update(state=state, detail=detail)
+            note_listener(state, detail, fp)
+
+        def on_open(ws):
+            seen["up"] = True
+            mark("connected")
+            self.stdout.write(self.style.SUCCESS("Tuya MQ connected"))
+
+        def on_error(ws, error):
+            log.warning("Tuya MQ error: %s", error)
+            mark("error", error)
 
         def on_message(ws, message):
             try:
@@ -95,16 +143,37 @@ class Command(BaseCommand):
                 data = payload.get("data")
                 model = (msg.get("properties") or {}).get("em", "") or payload.get("encryptModel", "")
                 body = json.loads(decrypt_payload(data, secret, model)) if isinstance(data, str) else data or {}
+                close_old_connections()
                 handle_message(body)
             except Exception:  # noqa: BLE001
                 log.exception("Failed to process Tuya message")
 
-        while True:
-            self.stdout.write(f"Connecting to {settings.TUYA_MQ_ENDPOINT} ({env})…")
-            ws = websocket.WebSocketApp(url, header={"username": access_id, "password": password},
-                                        on_message=on_message,
-                                        on_open=lambda w: self.stdout.write(self.style.SUCCESS("Tuya MQ connected")),
-                                        on_error=lambda w, e: log.warning("Tuya MQ error: %s", e))
+        ws = websocket.WebSocketApp(url, header={"username": access_id, "password": password},
+                                    on_message=on_message, on_open=on_open, on_error=on_error)
+
+        def watch():
+            try:
+                while not done.wait(5):
+                    note_listener(seen["state"], seen["detail"], fp)
+                    try:
+                        close_old_connections()
+                        changed = get_config().fingerprint != fp
+                    except Exception:  # noqa: BLE001 - keep listening while the database is away
+                        continue
+                    if changed:
+                        self.stdout.write("The Tuya account was changed: reconnecting")
+                        ws.close()
+                        return
+            finally:
+                connection.close()
+
+        self.stdout.write(f"Connecting to {cfg.mq_endpoint} ({env}) as {cfg.label}…")
+        note_listener("connecting", fp=fp)
+        threading.Thread(target=watch, daemon=True).start()
+        try:
             ws.run_forever(ping_interval=30, ping_timeout=10)
-            time.sleep(backoff)
-            backoff = min(backoff * 2, 60)
+        finally:
+            done.set()
+        if seen["state"] == "connected":
+            note_listener("connecting", fp=fp)
+        return seen["up"]

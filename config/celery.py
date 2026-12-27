@@ -9,15 +9,9 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 
 
-def _poll_seconds():
-    try:
-        return float(os.environ.get("TUYA_POLL_SECONDS", "15"))
-    except ValueError:
-        return 15.0
-
-
 app.conf.beat_schedule = {
-    "poll-tuya-devices": {"task": "apps.devices.tasks.poll_tuya_devices", "schedule": _poll_seconds()},
+    # ticks every 5 s; how often it really polls is set in the app (Tuya connection)
+    "poll-tuya-devices": {"task": "apps.devices.tasks.tuya_poll_tick", "schedule": 5.0, "options": {"expires": 5}},
     "device-health-check": {"task": "apps.devices.tasks.check_device_health", "schedule": 60.0},
     "arm-schedules": {"task": "apps.devices.tasks.apply_arm_schedules", "schedule": 60.0},
     "escalation-sweep": {"task": "apps.alerts.tasks.sweep_escalations", "schedule": 20.0},

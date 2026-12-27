@@ -6,7 +6,7 @@ Smart Life app devices are reachable through a Tuya IoT Cloud project:
      (data centre: Central Europe is typical for The Gambia).
   2. Subscribe to "IoT Core" and "Authorization Token Management" APIs.
   3. Devices > Link App Account > scan the QR code with the Smart Life app.
-  4. Copy Access ID and Access Secret into TUYA_ACCESS_ID / TUYA_ACCESS_SECRET.
+  4. Enter Access ID and Access Secret in EasyGuard: Configure > Tuya connection.
 
 Signing follows Tuya's "new signature" algorithm (HMAC-SHA256).
 """
@@ -19,7 +19,6 @@ import uuid
 from urllib.parse import urlencode
 
 import requests
-from django.conf import settings
 from django.core.cache import cache
 
 log = logging.getLogger(__name__)
@@ -35,17 +34,27 @@ class TuyaError(Exception):
 
 
 class TuyaCloud:
-    TOKEN_CACHE_KEY = "tuya:access_token"
+    """Uses the account that is active in the app, or the one given."""
 
-    def __init__(self, access_id=None, access_secret=None, endpoint=None, timeout=10):
-        self.access_id = access_id or settings.TUYA_ACCESS_ID
-        self.access_secret = access_secret or settings.TUYA_ACCESS_SECRET
-        self.endpoint = (endpoint or settings.TUYA_ENDPOINT).rstrip("/")
+    def __init__(self, access_id=None, access_secret=None, endpoint=None, timeout=10, config=None):
+        self.unavailable = ""
+        if not (access_id and access_secret and endpoint):
+            from .tuya_config import get_config
+
+            cfg = config or get_config()
+            access_id, access_secret, endpoint = cfg.access_id, cfg.access_secret, cfg.endpoint
+            self.unavailable = cfg.problem or ("The Tuya connection is paused" if cfg.paused else "")
+        self.access_id = access_id
+        self.access_secret = access_secret
+        self.endpoint = endpoint.rstrip("/")
         self.timeout = timeout
+        # one token per account: after a switch the old account's token must not be used
+        ident = hashlib.sha256(f"{access_id}|{access_secret}|{self.endpoint}".encode()).hexdigest()[:24]
+        self.token_key = f"tuya:access_token:{ident}"
 
     @property
     def configured(self):
-        return bool(self.access_id and self.access_secret)
+        return bool(self.access_id and self.access_secret and not self.unavailable)
 
     # ------------------------------------------------------------ signing
     @staticmethod
@@ -78,19 +87,22 @@ class TuyaCloud:
     # ------------------------------------------------------------ token
     def _fetch_token(self):
         path_q = "/v1.0/token?grant_type=1"
-        resp = requests.get(self.endpoint + path_q, headers=self._headers("GET", path_q, ""), timeout=self.timeout)
-        data = resp.json()
+        try:
+            resp = requests.get(self.endpoint + path_q, headers=self._headers("GET", path_q, ""), timeout=self.timeout)
+            data = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise TuyaError(f"Could not reach Tuya ({type(exc).__name__})") from exc
         if not data.get("success"):
             raise TuyaError(f"Token request failed: {data.get('msg')}", data.get("code"), data)
         result = data["result"]
         ttl = max(int(result.get("expire_time", 7200)) - 120, 60)
-        cache.set(self.TOKEN_CACHE_KEY, result["access_token"], ttl)
+        cache.set(self.token_key, result["access_token"], ttl)
         return result["access_token"]
 
     def token(self, force=False):
         if not self.configured:
-            raise TuyaError("Tuya cloud credentials are not configured")
-        tok = None if force else cache.get(self.TOKEN_CACHE_KEY)
+            raise TuyaError(self.unavailable or "Tuya cloud credentials are not configured")
+        tok = None if force else cache.get(self.token_key)
         return tok or self._fetch_token()
 
     # ------------------------------------------------------------ request
@@ -98,10 +110,13 @@ class TuyaCloud:
         path_q = self._path_with_query(path, params)
         body_str = json.dumps(body, separators=(",", ":")) if body is not None else ""
         tok = self.token()
-        resp = requests.request(
-            method, self.endpoint + path_q, headers=self._headers(method, path_q, body_str, tok),
-            data=body_str or None, timeout=self.timeout,
-        )
+        try:
+            resp = requests.request(
+                method, self.endpoint + path_q, headers=self._headers(method, path_q, body_str, tok),
+                data=body_str or None, timeout=self.timeout,
+            )
+        except requests.RequestException as exc:
+            raise TuyaError(f"Could not reach Tuya ({type(exc).__name__})") from exc
         try:
             data = resp.json()
         except ValueError as exc:

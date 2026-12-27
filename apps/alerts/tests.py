@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 
 from apps.orgs.models import Branch, Membership, Organization
 
-from .models import Incident, Notification
+from .models import EscalationPolicy, EscalationStep, Incident, Notification
 
 PLAIN = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
          "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
@@ -90,3 +90,14 @@ class PanicTests(TestCase):
             self.press(branch=b.pk)
         self.assertTrue(direct.Thread.called, "sent from here instead")
         self.assertEqual(set(Notification.objects.values_list("user", flat=True)), {self.boss.pk, self.staff.pk})
+
+    def test_an_alarm_with_an_escalation_policy_notifies(self):
+        """On PostgreSQL this failed (FOR UPDATE on the outer-joined policy) and nobody was told."""
+        policy = EscalationPolicy.objects.create(name="Everyone", is_default=True)
+        EscalationStep.objects.create(policy=policy, target_roles=["platform"], channels=["in_app"])
+        b = self.branch()
+        self.client.force_login(self.boss)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.press(branch=b.pk)
+        self.assertEqual(Incident.objects.get().policy, policy)
+        self.assertEqual(Notification.objects.get().user, self.boss)

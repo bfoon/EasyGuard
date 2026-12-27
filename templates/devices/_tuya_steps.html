@@ -1,0 +1,1 @@
+{% for s in steps %}<li class="eg-step {{ s.state }}"><b>{{ s.title }}</b>{% if s.detail %}<div class="small text-muted">{{ s.detail }}</div>{% endif %}{% if s.fix %}<div class="small">{{ s.fix }}</div>{% endif %}</li>{% endfor %}

@@ -309,7 +309,9 @@ def run_due_steps(incident_id):
     """Execute every escalation step that is now due. Safe to call often:
     the incident row is locked and steps are marked before running."""
     with transaction.atomic():
-        incident = Incident.objects.select_for_update().select_related("policy").get(pk=incident_id)
+        # Lock only the incident row: "policy" is nullable, and PostgreSQL refuses
+        # FOR UPDATE on the outer-joined side.
+        incident = Incident.objects.select_for_update(of=("self",)).select_related("policy").get(pk=incident_id)
         if not incident.policy_id or not incident.is_active:
             return []
         elapsed = (timezone.now() - incident.opened_at).total_seconds()

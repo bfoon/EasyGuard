@@ -11,6 +11,10 @@ def platform(request):
 
         staff = is_platform_staff(user)
         ctx["is_staff_operator"] = staff
+        if staff:
+            from apps.devices.tuya_config import connection_state
+
+            ctx["tuya_state"] = connection_state()
         ctx["unread_count"] = Notification.objects.filter(user=user, is_read=False).count()
         branches = accessible_branches(user)
         ctx["active_incident_count"] = Incident.objects.filter(

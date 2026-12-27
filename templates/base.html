@@ -32,11 +32,13 @@
       <a href="{% url 'alerts:incidents' %}" class="{% if n == 'incidents' or n == 'incident' %}active{% endif %}"><i class="bi bi-bell"></i>Incidents
         {% if active_incident_count %}<span class="badge rounded-pill text-bg-danger">{{ active_incident_count }}</span>{% endif %}</a>
       <a href="{% url 'orgs:list' %}" class="{% if p == 'orgs' %}active{% endif %}"><i class="bi bi-buildings"></i>Businesses &amp; branches</a>
-      <a href="{% url 'devices:list' %}" class="{% if p == 'devices' %}active{% endif %}"><i class="bi bi-cpu"></i>Devices</a>
+      <a href="{% url 'devices:list' %}" class="{% if p == 'devices' and n|slice:':4' != 'tuya' %}active{% endif %}"><i class="bi bi-cpu"></i>Devices</a>
       <a href="{% url 'alerts:authorities' %}" class="{% if n == 'authorities' or n == 'authority_edit' or n == 'authority_create' %}active{% endif %}"><i class="bi bi-telephone-forward"></i>Authorities</a>
       {% if is_staff_operator %}
       <div class="eg-nav-label">Configure</div>
       <a href="{% url 'alerts:policies' %}" class="{% if n == 'policies' or n == 'policy_edit' or n == 'policy_create' %}active{% endif %}"><i class="bi bi-diagram-3"></i>Escalation policies</a>
+      <a href="{% url 'devices:tuya' %}" class="{% if n == 'tuya' or n == 'tuya_new' or n == 'tuya_edit' %}active{% endif %}"><i class="bi bi-plug"></i>Tuya connection
+        {% if tuya_state.level == 'bad' or tuya_state.title == 'Paused' %}<span class="eg-dot {% if tuya_state.level == 'bad' %}bad{% else %}warn{% endif %} ms-auto" title="{{ tuya_state.title }}"></span>{% endif %}</a>
       <a href="{% url 'devices:tuya_import' %}" class="{% if n == 'tuya_import' %}active{% endif %}"><i class="bi bi-cloud-download"></i>Import from Smart Life</a>
       <a href="{% url 'core:audit' %}" class="{% if n == 'audit' %}active{% endif %}"><i class="bi bi-file-earmark-lock"></i>Security audit</a>
       {% if user.is_superuser %}<a href="/django-admin/"><i class="bi bi-gear"></i>Admin</a>{% endif %}
@@ -77,6 +79,8 @@
       </div>
     </header>
     <div class="eg-content">
+      {% if is_staff_operator and request.resolver_match.url_name != 'tuya' %}{% if tuya_state.level == 'bad' or tuya_state.title == 'Paused' %}
+      <div class="alert alert-{% if tuya_state.level == 'bad' %}danger{% else %}warning{% endif %} py-2"><i class="bi bi-plug"></i> <b>Real devices are not being watched.</b> Tuya: {{ tuya_state.title }}. <a class="alert-link" href="{% url 'devices:tuya' %}">Open Tuya connection</a></div>{% endif %}{% endif %}
       {% include "partials/_messages.html" %}
       {% block content %}{% endblock %}
     </div>

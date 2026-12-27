@@ -9,7 +9,7 @@
     <a href="{% url 'devices:tuya_import' %}" class="btn btn-sm btn-outline-info"><i class="bi bi-cloud-download"></i> Import from Smart Life</a>
     <a href="{% url 'devices:create' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Add device</a></div>{% endif %}
 </form>
-{% if is_staff_operator and not tuya_configured %}<div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> Tuya cloud is not configured – real Smart Life devices will not report. Simulated devices work for drills and demos.</div>{% endif %}
+{% if is_staff_operator and tuya_state.level == 'idle' %}<div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> Tuya is not connected (<a class="alert-link" href="{% url 'devices:tuya' %}">open Tuya connection</a>) – real Smart Life devices will not report. Simulated devices work for drills and demos.</div>{% endif %}
 <div class="eg-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
   <thead><tr><th>Device</th><th>Business / branch</th><th>Type</th><th>Health</th><th>Battery</th><th>Last report</th></tr></thead><tbody>
   {% for d in devices %}

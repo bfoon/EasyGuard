@@ -230,7 +230,7 @@ class TuyaImportView(StaffRequiredMixin, View):
         cloud = TuyaCloud()
         rows, error = [], ""
         if not cloud.configured:
-            error = "Set TUYA_ACCESS_ID and TUYA_ACCESS_SECRET to import devices from Smart Life."
+            error = (cloud.unavailable or "No Tuya account is connected") + "."
         else:
             try:
                 rows = cloud.list_devices()

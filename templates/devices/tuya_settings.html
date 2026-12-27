@@ -1,0 +1,85 @@
+{% extends "base.html" %}{% load static humanize %}{% block title %}Tuya connection{% endblock %}{% block heading %}Tuya connection{% endblock %}
+{% block content %}
+<div class="eg-card mb-3" id="tuyaHero" data-status="{% url 'devices:tuya_status' %}" data-level="{{ state.level }}" data-push="{{ state.push.level }}">
+  <div class="eg-card-body">
+    <div class="eg-path">
+      <div class="eg-node"><i class="bi bi-phone"></i><b>Smart Life</b><span>alarm devices</span></div>
+      <div class="eg-link"><span class="eg-packet"></span></div>
+      <div class="eg-node"><i class="bi bi-cloud"></i><b>Tuya cloud</b><span>{{ centre }}</span></div>
+      <div class="eg-link live"><span class="eg-packet"></span></div>
+      <div class="eg-node main"><i class="bi bi-shield-fill-check"></i><b data-t="title">{{ state.title }}</b><span data-t="ago">&nbsp;</span></div>
+    </div>
+    <div class="eg-path-note" data-t="detail" {% if not state.detail %}hidden{% endif %}>{{ state.detail }}</div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-4"><div class="eg-stat"><div class="eg-stat-label">Devices answering</div>
+    <div class="eg-stat-val" data-t="devices">{% if state.total %}{{ state.responded }} / {{ state.total }}{% else %}{{ devices }}{% endif %}</div>
+    <div class="small text-muted">real devices registered in EasyGuard</div><i class="bi bi-cpu eg-stat-icon"></i></div></div>
+  <div class="col-md-4"><div class="eg-stat"><div class="eg-stat-label">Real-time push</div>
+    <div class="eg-stat-val" data-t="push">{{ state.push.title }}</div>
+    <div class="small text-muted" data-t="pushDetail">{{ state.push.detail }}</div><i class="bi bi-lightning-charge eg-stat-icon"></i></div></div>
+  <div class="col-md-4"><div class="eg-stat {% if over %}warn{% endif %}"><div class="eg-stat-label">Tuya calls per month</div>
+    <div class="eg-stat-val">≈ {{ calls|intcomma }}</div>
+    <div class="eg-meter {% if over %}over{% endif %} my-1"><span style="width:{{ calls_pct }}%"></span></div>
+    <div class="small {% if over %}text-warning{% else %}text-muted{% endif %}">{% if over %}More than the {{ plan|intcomma }} in {% if active %}the plan{% else %}Tuya's trial plan{% endif %}. Check less often or upgrade.{% else %}of {{ plan|intcomma }} in {% if active %}the plan{% else %}Tuya's trial plan{% endif %}, checking every {{ cfg.poll_seconds }} s{% endif %}</div>
+    <i class="bi bi-speedometer2 eg-stat-icon"></i></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="eg-card">
+      <div class="eg-card-head"><i class="bi bi-key"></i>Accounts
+        {% if can_edit %}<a href="{% url 'devices:tuya_new' %}" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-plus-lg"></i> Add account</a>{% endif %}</div>
+      <div class="list-group list-group-flush">
+        {% if env_ready or cfg.source == "env" and not accounts %}
+        <div class="list-group-item d-flex flex-wrap align-items-center gap-2 py-3">
+          <div class="me-auto"><b>Server file (.env)</b> {% if cfg.source == "env" and env_ready %}<span class="badge text-bg-success">In use</span>{% endif %}
+            <div class="small text-muted">{% if env_ready %}Used whenever no account below is in use.{% else %}Empty. Add an account here instead; no server access is needed.{% endif %}</div></div>
+          {% if can_edit and env_ready %}{% if cfg.source == "env" %}
+            <button class="btn btn-sm btn-outline-info" data-act="import_env" data-title="Move the .env account into the app" data-text="The same account stays connected. From then on it is managed here and stored encrypted. You can empty the TUYA_ values in .env afterwards.">Move into the app</button>
+          {% else %}<button class="btn btn-sm btn-outline-secondary" data-act="use_env" data-title="Use the .env account" data-text="EasyGuard goes back to the account in the server file.">Use this</button>{% endif %}{% endif %}
+        </div>{% endif %}
+        {% for a in accounts %}
+        <div class="list-group-item d-flex flex-wrap align-items-center gap-2 py-3">
+          <div class="me-auto"><b>{{ a.label }}</b>
+            {% if a.is_active and a.is_paused %}<span class="badge text-bg-warning">Paused</span>{% elif a.is_active %}<span class="badge text-bg-success">In use</span>{% endif %}
+            <div class="small text-muted"><span class="font-mono">{{ a.masked_id }}</span> · {{ a.centre_name }} · every {{ a.poll_seconds }} s</div>
+            <div class="small text-muted">Changed {{ a.updated_at|naturaltime }}{% if a.updated_by %} by {{ a.updated_by.get_full_name|default:a.updated_by.username }}{% endif %}</div></div>
+          {% if can_edit %}
+            <a class="btn btn-sm btn-outline-light" href="{% url 'devices:tuya_edit' a.pk %}">Edit</a>
+            {% if a.is_active and a.is_paused %}<button class="btn btn-sm btn-success" data-act="resume" data-id="{{ a.pk }}" data-title="Resume {{ a.label }}" data-text="Real devices are watched again within a few seconds.">Resume</button>
+            {% elif a.is_active %}<button class="btn btn-sm btn-outline-warning" data-act="pause" data-id="{{ a.pk }}" data-title="Pause {{ a.label }}" data-text="Real devices will NOT raise alarms and sirens cannot be switched on until you resume. The panic button in the app keeps working.">Pause</button>
+              <button class="btn btn-sm btn-outline-danger" data-act="use_env" data-title="{% if env_ready %}Go back to .env{% else %}Disconnect Tuya{% endif %}" data-text="{% if env_ready %}EasyGuard goes back to the account in the server file. This one stays saved.{% else %}Real devices will NOT raise alarms until you connect an account again. This one stays saved.{% endif %}">Disconnect</button>
+            {% else %}<button class="btn btn-sm btn-primary" data-act="activate" data-id="{{ a.pk }}" data-force="1" data-title="Switch to {{ a.label }}" data-text="The account is checked first. If Tuya refuses it, the present connection stays in use.">Switch to this</button>
+              <button class="btn btn-sm btn-outline-danger" data-act="delete" data-id="{{ a.pk }}" data-title="Remove {{ a.label }}" data-text="The saved Access ID and Secret are deleted from EasyGuard. Nothing changes at Tuya." aria-label="Remove {{ a.label }}"><i class="bi bi-trash"></i></button>{% endif %}
+          {% endif %}
+        </div>{% endfor %}
+      </div>
+    </div>
+    {% if not can_edit %}<p class="small text-muted mt-2">Only a platform administrator can change accounts. You can run a check.</p>{% endif %}
+  </div>
+  <div class="col-lg-4">
+    <div class="eg-card"><div class="eg-card-head"><i class="bi bi-activity"></i>Check
+      <button class="btn btn-sm btn-outline-info ms-auto" id="tuyaCheck" data-url="{% url 'devices:tuya_check' %}">Check now</button></div>
+      <div class="eg-card-body"><ul class="eg-steps" id="tuyaSteps">{% if active.last_check.steps %}{% include "devices/_tuya_steps.html" with steps=active.last_check.steps %}{% endif %}</ul>
+        <div class="small text-muted" id="tuyaChecked">{% if active.last_checked_at %}Checked {{ active.last_checked_at|naturaltime }}{% else %}Signs in to Tuya and looks for your registered devices.{% endif %}</div></div></div>
+    <a href="{% url 'devices:tuya_import' %}" class="btn btn-outline-info w-100 mt-3"><i class="bi bi-cloud-download"></i> Import devices from Smart Life</a>
+  </div>
+</div>
+
+{% if can_edit %}
+<div class="modal fade" id="tuyaModal" tabindex="-1" aria-labelledby="tuyaModalTitle"><div class="modal-dialog modal-dialog-centered">
+  <form class="modal-content bg-dark" method="post" action="{% url 'devices:tuya_action' %}">{% csrf_token %}
+    <input type="hidden" name="action"><input type="hidden" name="account">
+    <div class="modal-header"><h5 class="modal-title" id="tuyaModalTitle"></h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body"><p data-m="text"></p>
+      <label class="form-label" for="tuyaPw">Your EasyGuard password</label>
+      <input type="password" name="confirm_password" id="tuyaPw" class="form-control" autocomplete="current-password" required>
+      <div class="form-check mt-3" data-m="force" hidden><input class="form-check-input" type="checkbox" name="force" id="tuyaForce"><label class="form-check-label" for="tuyaForce">Switch even if Tuya refuses it</label></div></div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Confirm</button></div>
+  </form></div></div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/tuya.js' %}"></script>{% endblock %}
