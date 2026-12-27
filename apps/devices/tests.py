@@ -17,7 +17,7 @@ from .tuya import TuyaCloud, TuyaError
 PLAIN = {"default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
          "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}}
 PW = "made-up-password-1"
-GOOD = "good-secret-0123456789abcdef"
+GOOD = ""
 EU, US = (tuya_config.DATA_CENTRES[k]["endpoint"] for k in ("eu", "us"))
 
 
