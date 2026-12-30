@@ -132,7 +132,7 @@
                 <div>
                   <div class="fw-bold">
                     {% if is_staff_operator %}
-                      <a href="{% url 'alerts:authority_edit' a.id %}" class="text-decoration-none text-dark">{{ a.name }}</a>
+                      <a href="{% url 'alerts:authority_edit' a.id %}" class="text-decoration-none text-body fw-bold">{{ a.name }}</a>
                     {% else %}
                       {{ a.name }}
                     {% endif %}
