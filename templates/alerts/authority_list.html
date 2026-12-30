@@ -4,7 +4,8 @@
   <p class="text-muted small m-0">Who can be alerted, and how. Escalation policies use these automatically; responders can alert them from any incident.</p>
   {% if is_staff_operator %}<a href="{% url 'alerts:authority_create' %}" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-plus-lg"></i> Add authority</a>{% endif %}
 </div>
-<div class="eg-card"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
+<!-- Desktop table view -->
+<div class="eg-card d-none d-md-block"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
   <thead><tr><th>Name</th><th>Type</th><th>Reachable via</th><th>Contacts</th><th>Scope</th></tr></thead><tbody>
   {% for a in authorities %}
   <tr class="{% if not a.is_active %}opacity-50{% endif %}">
@@ -17,4 +18,48 @@
   </tr>
   {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No authorities yet. Run <code>python manage.py seed_gambia</code>.</td></tr>{% endfor %}
   </tbody></table></div></div>
+
+<!-- Mobile card list view -->
+<div class="d-md-none">
+  {% for a in authorities %}
+  <div class="eg-card mb-3 {% if not a.is_active %}opacity-50{% endif %}">
+    <div class="d-flex align-items-start justify-content-between mb-2">
+      <div>
+        <div class="fw-semibold">
+          <i class="bi {{ a.icon }} me-1 text-primary"></i>
+          {% if is_staff_operator %}<a href="{% url 'alerts:authority_edit' a.id %}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}
+        </div>
+        {% if a.is_national_line %}<span class="badge text-bg-danger mt-1">National line</span>{% endif %}
+      </div>
+      <span class="badge bg-secondary text-white">{{ a.get_kind_display }}</span>
+    </div>
+
+    {% if a.notes %}
+    <p class="small text-muted mb-2">{{ a.notes }}</p>
+    {% endif %}
+
+    <div class="d-flex flex-wrap gap-1 mb-2">
+      {% for c in a.available_channels %}
+        <span class="eg-chip">{{ c }}</span>
+      {% empty %}
+        <span class="text-muted small">manual only</span>
+      {% endfor %}
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center pt-2 border-top small text-muted">
+      <div>
+        {% if a.phone %}
+          <a href="tel:{{ a.phone }}" class="me-2 text-decoration-none"><i class="bi bi-telephone"></i> {{ a.phone }}</a>
+        {% endif %}
+        {% if a.email %}
+          <a href="mailto:{{ a.email }}" class="text-decoration-none"><i class="bi bi-envelope"></i> {{ a.email }}</a>
+        {% endif %}
+      </div>
+      <span class="badge text-bg-light border">{{ a.organization.name|default:"All clients" }}</span>
+    </div>
+  </div>
+  {% empty %}
+  <div class="eg-card text-center text-muted py-4">No authorities yet. Run <code>python manage.py seed_gambia</code>.</div>
+  {% endfor %}
+</div>
 {% endblock %}
