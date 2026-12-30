@@ -4,7 +4,7 @@
   <div>
     <p class="text-muted small m-0">Emergency services, municipal authorities and response units. Escalation policies trigger these automatically, or operators can dispatch them directly from any active incident.</p>
   </div>
-  {% if is_staff_operator %}
+  {% if request.user.is_staff or request.user.is_operator %}
   <div class="ms-md-auto flex-shrink-0">
     <a href="{% url 'alerts:authority_create' %}" class="btn btn-sm btn-primary w-100 w-md-auto"><i class="bi bi-plus-lg me-1"></i> Add authority</a>
   </div>
