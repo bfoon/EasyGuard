@@ -224,11 +224,15 @@ class NotificationFeedView(LoginRequiredMixin, View):
 
             # Remove trailing timezone Z if present so parse_datetime handles it reliably
             clean_since = since.replace("Z", "+00:00") if since else since
-            dt = parse_datetime(clean_since)
-            if dt:
-                if timezone.is_naive(dt):
-                    dt = timezone.make_aware(dt, timezone.get_current_timezone())
-                qs = qs.filter(created_at__gt=dt)
+            clean_since = clean_since.replace(" ", "+")
+            try:
+                dt = parse_datetime(clean_since)
+                if dt:
+                    if timezone.is_naive(dt):
+                        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+                    qs = qs.filter(created_at__gt=dt)
+            except Exception:
+                pass
         items = [n.to_payload() for n in qs[:20]]
         return JsonResponse({"unread": Notification.objects.filter(user=request.user, is_read=False).count(),
                              "items": items, "now": timezone.now().isoformat()})
