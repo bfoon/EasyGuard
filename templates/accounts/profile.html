@@ -6,18 +6,33 @@
       <div class="eg-card-head"><i class="bi bi-person-gear"></i>How we reach you &amp; profile photo</div>
       <div class="eg-card-body row g-3">
         <div class="col-12 d-flex align-items-center gap-3">
-          {% if profile.avatar %}
-            <img src="{{ profile.avatar.url }}" alt="" class="rounded-circle" style="width: 64px; height: 64px; object-fit: cover;">
-          {% else %}
-            <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold" style="width: 64px; height: 64px; font-size: 1.5rem;">
-              {{ user.first_name|default:user.username|slice:":1"|upper }}
-            </div>
-          {% endif %}
+          <div id="avatar-preview-container">
+            {% if profile.avatar %}
+              <img id="avatar-img-preview" src="{{ profile.avatar.url }}" alt="" class="rounded-circle" style="width: 64px; height: 64px; object-fit: cover;">
+            {% else %}
+              <div id="avatar-initials-preview" class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center fw-bold" style="width: 64px; height: 64px; font-size: 1.5rem;">
+                {{ user.first_name|default:user.username|slice:":1"|upper }}
+              </div>
+            {% endif %}
+          </div>
           <div>
             <label class="form-label mb-1">Profile picture</label>
-            <input type="file" name="avatar" class="form-control form-control-sm" accept="image/*">
+            <input type="file" name="avatar" id="avatar-input" class="form-control form-control-sm" accept="image/*">
           </div>
         </div>
+        <script>
+          document.getElementById('avatar-input').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+              const reader = new FileReader();
+              reader.onload = function(evt) {
+                const container = document.getElementById('avatar-preview-container');
+                container.innerHTML = `<img src="${evt.target.result}" alt="" class="rounded-circle" style="width: 64px; height: 64px; object-fit: cover;">`;
+              };
+              reader.readAsDataURL(file);
+            }
+          });
+        </script>
       <div class="eg-card-body row g-3">
         <div class="col-md-6"><label class="form-label">First name</label><input name="first_name" class="form-control" value="{{ user.first_name }}"></div>
         <div class="col-md-6"><label class="form-label">Last name</label><input name="last_name" class="form-control" value="{{ user.last_name }}"></div>
