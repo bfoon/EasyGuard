@@ -222,7 +222,9 @@ class NotificationFeedView(LoginRequiredMixin, View):
         if since:
             from django.utils.dateparse import parse_datetime
 
-            dt = parse_datetime(since)
+            # Remove trailing timezone Z if present so parse_datetime handles it reliably
+            clean_since = since.replace("Z", "+00:00") if since else since
+            dt = parse_datetime(clean_since)
             if dt:
                 if timezone.is_naive(dt):
                     dt = timezone.make_aware(dt, timezone.get_current_timezone())
