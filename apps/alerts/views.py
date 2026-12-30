@@ -224,6 +224,8 @@ class NotificationFeedView(LoginRequiredMixin, View):
 
             dt = parse_datetime(since)
             if dt:
+                if timezone.is_naive(dt):
+                    dt = timezone.make_aware(dt, timezone.get_current_timezone())
                 qs = qs.filter(created_at__gt=dt)
         items = [n.to_payload() for n in qs[:20]]
         return JsonResponse({"unread": Notification.objects.filter(user=request.user, is_read=False).count(),
