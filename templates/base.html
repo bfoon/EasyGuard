@@ -47,7 +47,11 @@
     {% endwith %}
     <div class="eg-sidebar-foot">
       <div class="d-flex align-items-center gap-2">
-        <i class="bi bi-person-circle fs-5"></i>
+        {% if user.profile and user.profile.avatar %}
+          <img src="{{ user.profile.avatar.url }}" alt="" class="rounded-circle" style="width: 32px; height: 32px; object-fit: cover;">
+        {% else %}
+          <i class="bi bi-person-circle fs-5"></i>
+        {% endif %}
         <div class="lh-sm"><div class="fw-semibold">{{ user.get_full_name|default:user.username }}</div>
           <div class="text-muted small">{% if is_staff_operator %}Platform operator{% else %}Client user{% endif %}</div></div>
       </div>
@@ -131,7 +135,7 @@
     now: "{% now 'c' %}",
     geo: "{% static 'geo/gambia.json' %}",
     authenticated: {% if user.is_authenticated %}true{% else %}false{% endif %},
-    siren: {% if user.is_authenticated and user.profile.play_siren %}true{% else %}false{% endif %},
+    siren: {% if user.is_authenticated and user.profile and user.profile.play_siren %}true{% else %}false{% endif %},
     bounds: {"min_lat": {{ GAMBIA_BOUNDS.min_lat }}, "max_lat": {{ GAMBIA_BOUNDS.max_lat }}, "min_lng": {{ GAMBIA_BOUNDS.min_lng }}, "max_lng": {{ GAMBIA_BOUNDS.max_lng }}}
   };
 </script>
