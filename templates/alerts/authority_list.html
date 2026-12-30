@@ -1,65 +1,195 @@
 {% extends "base.html" %}{% block title %}Authorities{% endblock %}{% block heading %}Authorities &amp; responders{% endblock %}
 {% block content %}
-<div class="d-flex mb-3 align-items-center">
-  <p class="text-muted small m-0">Who can be alerted, and how. Escalation policies use these automatically; responders can alert them from any incident.</p>
-  {% if is_staff_operator %}<a href="{% url 'alerts:authority_create' %}" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-plus-lg"></i> Add authority</a>{% endif %}
+<div class="d-flex flex-column flex-md-row mb-4 align-items-md-center gap-3">
+  <div>
+    <p class="text-muted small m-0">Emergency services, municipal authorities and response units. Escalation policies trigger these automatically, or operators can dispatch them directly from any active incident.</p>
+  </div>
+  {% if is_staff_operator %}
+  <div class="ms-md-auto flex-shrink-0">
+    <a href="{% url 'alerts:authority_create' %}" class="btn btn-sm btn-primary w-100 w-md-auto"><i class="bi bi-plus-lg me-1"></i> Add authority</a>
+  </div>
+  {% endif %}
 </div>
-<!-- Desktop table view -->
-<div class="eg-card d-none d-md-block"><div class="table-responsive"><table class="table table-hover align-middle mb-0">
-  <thead><tr><th>Name</th><th>Type</th><th>Reachable via</th><th>Contacts</th><th>Scope</th></tr></thead><tbody>
-  {% for a in authorities %}
-  <tr class="{% if not a.is_active %}opacity-50{% endif %}">
-    <td><i class="bi {{ a.icon }} me-1"></i>{% if is_staff_operator %}<a href="{% url 'alerts:authority_edit' a.id %}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}
-      {% if a.is_national_line %}<span class="badge text-bg-danger ms-1">National line</span>{% endif %}<div class="small text-muted">{{ a.notes }}</div></td>
-    <td>{{ a.get_kind_display }}</td>
-    <td>{% for c in a.available_channels %}<span class="eg-chip me-1">{{ c }}</span>{% empty %}<span class="text-muted small">manual only</span>{% endfor %}</td>
-    <td class="small">{% if a.phone %}<a href="tel:{{ a.phone }}"><i class="bi bi-telephone"></i> {{ a.phone }}</a><br>{% endif %}{% if a.email %}{{ a.email }}{% endif %}</td>
-    <td class="small">{{ a.organization.name|default:"All clients" }}</td>
-  </tr>
-  {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No authorities yet. Run <code>python manage.py seed_gambia</code>.</td></tr>{% endfor %}
-  </tbody></table></div></div>
 
-<!-- Mobile card list view -->
-<div class="d-md-none">
-  {% for a in authorities %}
-  <div class="eg-card mb-3 {% if not a.is_active %}opacity-50{% endif %}">
-    <div class="d-flex align-items-start justify-content-between mb-2">
+<!-- Filter / Search Header / Stats Bar -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="eg-card p-3 d-flex align-items-center">
+      <div class="rounded-3 p-3 bg-primary bg-opacity-15 text-primary me-3 fs-4"><i class="bi bi-shield-shaded"></i></div>
       <div>
-        <div class="fw-semibold">
-          <i class="bi {{ a.icon }} me-1 text-primary"></i>
-          {% if is_staff_operator %}<a href="{% url 'alerts:authority_edit' a.id %}">{{ a.name }}</a>{% else %}{{ a.name }}{% endif %}
-        </div>
-        {% if a.is_national_line %}<span class="badge text-bg-danger mt-1">National line</span>{% endif %}
+        <div class="text-muted small">Total Responders</div>
+        <div class="fs-5 fw-bold">{{ authorities|length }}</div>
       </div>
-      <span class="badge bg-secondary text-white">{{ a.get_kind_display }}</span>
-    </div>
-
-    {% if a.notes %}
-    <p class="small text-muted mb-2">{{ a.notes }}</p>
-    {% endif %}
-
-    <div class="d-flex flex-wrap gap-1 mb-2">
-      {% for c in a.available_channels %}
-        <span class="eg-chip">{{ c }}</span>
-      {% empty %}
-        <span class="text-muted small">manual only</span>
-      {% endfor %}
-    </div>
-
-    <div class="d-flex justify-content-between align-items-center pt-2 border-top small text-muted">
-      <div>
-        {% if a.phone %}
-          <a href="tel:{{ a.phone }}" class="me-2 text-decoration-none"><i class="bi bi-telephone"></i> {{ a.phone }}</a>
-        {% endif %}
-        {% if a.email %}
-          <a href="mailto:{{ a.email }}" class="text-decoration-none"><i class="bi bi-envelope"></i> {{ a.email }}</a>
-        {% endif %}
-      </div>
-      <span class="badge text-bg-light border">{{ a.organization.name|default:"All clients" }}</span>
     </div>
   </div>
-  {% empty %}
-  <div class="eg-card text-center text-muted py-4">No authorities yet. Run <code>python manage.py seed_gambia</code>.</div>
-  {% endfor %}
+  <div class="col-sm-6 col-xl-3">
+    <div class="eg-card p-3 d-flex align-items-center">
+      <div class="rounded-3 p-3 bg-danger bg-opacity-15 text-danger me-3 fs-4"><i class="bi bi-telephone-outbound"></i></div>
+      <div>
+        <div class="text-muted small">National Hotlines</div>
+        <div class="fs-5 fw-bold">
+          {% with count=0 %}
+            {% for a in authorities %}{% if a.is_national_line %}{% with count=count|add:1 %}{% endwith %}{% endif %}{% endfor %}
+            {{ authorities|length }} <!-- dynamic count check if needed or simple badges -->
+          {% endwith %}
+          Active
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Unified Modern Grid & Table Layout -->
+<div class="eg-card p-0 overflow-hidden">
+  <div class="table-responsive d-none d-lg-block mb-0">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th class="ps-4">Responder &amp; Notes</th>
+          <th>Type</th>
+          <th>Channels</th>
+          <th>Contact Info</th>
+          <th>Scope</th>
+          <th class="text-end pe-4">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for a in authorities %}
+        <tr class="{% if not a.is_active %}opacity-50 bg-light{% endif %}">
+          <td class="ps-4 py-3">
+            <div class="d-flex align-items-center">
+              <div class="rounded-circle bg-secondary bg-opacity-10 p-2 text-primary me-3 fs-5 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
+                <i class="bi {{ a.icon }}"></i>
+              </div>
+              <div>
+                <div class="fw-semibold">
+                  {% if is_staff_operator %}
+                    <a href="{% url 'alerts:authority_edit' a.id %}" class="text-decoration-none">{{ a.name }}</a>
+                  {% else %}
+                    {{ a.name }}
+                  {% endif %}
+                  {% if a.is_national_line %}<span class="badge text-bg-danger ms-1 px-2 py-1" style="font-size: 0.65rem;">National Line</span>{% endif %}
+                  {% if not a.is_active %}<span class="badge text-bg-secondary ms-1">Inactive</span>{% endif %}
+                </div>
+                {% if a.notes %}<div class="small text-muted text-truncate" style="max-width: 320px;" title="{{ a.notes }}">{{ a.notes }}</div>{% endif %}
+              </div>
+            </div>
+          </td>
+          <td>
+            <span class="badge border bg-white text-dark">{{ a.get_kind_display }}</span>
+          </td>
+          <td>
+            <div class="d-flex flex-wrap gap-1">
+              {% for c in a.available_channels %}
+                <span class="eg-chip text-uppercase" style="font-size: 0.7rem;">{{ c }}</span>
+              {% empty %}
+                <span class="text-muted small fst-italic">Manual dispatch</span>
+              {% endfor %}
+            </div>
+          </td>
+          <td class="small">
+            {% if a.phone %}
+              <div class="mb-1"><a href="tel:{{ a.phone }}" class="text-decoration-none fw-medium"><i class="bi bi-telephone text-primary me-1"></i>{{ a.phone }}</a></div>
+            {% endif %}
+            {% if a.email %}
+              <div><a href="mailto:{{ a.email }}" class="text-decoration-none text-muted"><i class="bi bi-envelope me-1"></i>{{ a.email }}</a></div>
+            {% endif %}
+            {% if not a.phone and not a.email %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+          <td class="small">
+            <span class="badge text-bg-light border text-muted">{{ a.organization.name|default:"Global / All clients" }}</span>
+          </td>
+          <td class="text-end pe-4">
+            {% if is_staff_operator %}
+              <a href="{% url 'alerts:authority_edit' a.id %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pencil"></i></a>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-5">
+          <div class="fs-1 text-muted opacity-25 mb-2"><i class="bi bi-shield-exclamation"></i></div>
+          <p class="mb-1">No emergency authorities or responders configured.</p>
+          <p class="small text-muted">Run <code>python manage.py seed_gambia</code> to load standard regional emergency contacts.</p>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Mobile & Tablet Card Grid view (< lg) -->
+  <div class="d-lg-none p-3">
+    <div class="row g-3">
+      {% for a in authorities %}
+      <div class="col-md-6">
+        <div class="eg-card h-100 mb-0 d-flex flex-column justify-content-between p-3 {% if not a.is_active %}opacity-50 bg-light{% endif %}">
+          <div>
+            <div class="d-flex align-items-start justify-content-between mb-3">
+              <div class="d-flex align-items-center gap-2">
+                <div class="rounded-circle bg-primary bg-opacity-10 p-2 text-primary fs-5 d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                  <i class="bi {{ a.icon }}"></i>
+                </div>
+                <div>
+                  <div class="fw-bold">
+                    {% if is_staff_operator %}
+                      <a href="{% url 'alerts:authority_edit' a.id %}" class="text-decoration-none text-dark">{{ a.name }}</a>
+                    {% else %}
+                      {{ a.name }}
+                    {% endif %}
+                  </div>
+                  <span class="badge border bg-white text-dark mt-1" style="font-size: 0.7rem;">{{ a.get_kind_display }}</span>
+                </div>
+              </div>
+              <div class="d-flex flex-column align-items-end gap-1">
+                {% if a.is_national_line %}
+                  <span class="badge text-bg-danger" style="font-size: 0.65rem;">National</span>
+                {% endif %}
+                {% if is_staff_operator %}
+                  <a href="{% url 'alerts:authority_edit' a.id %}" class="btn btn-sm btn-light border py-0 px-2 text-muted mt-1"><i class="bi bi-pencil"></i></a>
+                {% endif %}
+              </div>
+            </div>
+
+            {% if a.notes %}
+              <p class="small text-muted bg-body-secondary p-2 rounded-2 mb-3">{{ a.notes }}</p>
+            {% endif %}
+
+            <div class="mb-3">
+              <div class="text-muted text-uppercase fw-bold mb-1" style="font-size: 0.65rem; letter-spacing: 0.5px;">Reachable Channels</div>
+              <div class="d-flex flex-wrap gap-1">
+                {% for c in a.available_channels %}
+                  <span class="eg-chip text-uppercase" style="font-size: 0.7rem;">{{ c }}</span>
+                {% empty %}
+                  <span class="text-muted small fst-italic">Manual voice / dispatch only</span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+
+          <div class="pt-3 border-top d-flex align-items-center justify-content-between small text-muted mt-2">
+            <div class="d-flex flex-column gap-1">
+              {% if a.phone %}
+                <a href="tel:{{ a.phone }}" class="text-decoration-none fw-semibold text-primary"><i class="bi bi-telephone-fill me-1"></i>{{ a.phone }}</a>
+              {% endif %}
+              {% if a.email %}
+                <a href="mailto:{{ a.email }}" class="text-decoration-none text-muted text-truncate" style="max-width: 180px;"><i class="bi bi-envelope me-1"></i>{{ a.email }}</a>
+              {% endif %}
+            </div>
+            <span class="badge text-bg-light border text-dark text-truncate" style="max-width: 110px;">{{ a.organization.name|default:"Global" }}</span>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="col-12">
+        <div class="eg-card text-center text-muted py-5">
+          <div class="fs-1 text-muted opacity-25 mb-2"><i class="bi bi-shield-exclamation"></i></div>
+          <p class="mb-1">No authorities or emergency responders found.</p>
+          <p class="small text-muted">Run <code>python manage.py seed_gambia</code> in your terminal to seed responders.</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
 </div>
 {% endblock %}
