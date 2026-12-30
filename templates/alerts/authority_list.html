@@ -30,9 +30,8 @@
         <div class="fs-5 fw-bold">
           {% with count=0 %}
             {% for a in authorities %}{% if a.is_national_line %}{% with count=count|add:1 %}{% endwith %}{% endif %}{% endfor %}
-            {{ authorities|length }} <!-- dynamic count check if needed or simple badges -->
+            {{ count }} Active
           {% endwith %}
-          Active
         </div>
       </div>
     </div>
