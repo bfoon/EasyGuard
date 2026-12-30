@@ -19,6 +19,7 @@ class Profile(models.Model):
     notify_sms = models.BooleanField(default=True)
     notify_whatsapp = models.BooleanField(default=False)
     notify_voice = models.BooleanField(default=True)
+    avatar = models.ImageField(upload_to="avatars/", blank=True, null=True)
     play_siren = models.BooleanField(default=True, help_text="Play a siren in the browser on new critical alerts")
     totp_secret = models.CharField(max_length=64, blank=True)
     totp_enabled = models.BooleanField(default=False)

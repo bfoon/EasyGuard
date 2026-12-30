@@ -219,6 +219,8 @@ class ProfileView(LoginRequiredMixin, View):
         user.last_name = request.POST.get("last_name", "").strip()[:150]
         user.email = request.POST.get("email", "").strip()[:254]
         user.save(update_fields=["first_name", "last_name", "email"])
+        if request.FILES.get("avatar"):
+            p.avatar = request.FILES["avatar"]
         p.phone = request.POST.get("phone", "").strip()[:40]
         p.whatsapp = request.POST.get("whatsapp", "").strip()[:40]
         p.job_title = request.POST.get("job_title", "").strip()[:120]
