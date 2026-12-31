@@ -130,8 +130,9 @@
 
 {{ MAP_TILES|json_script:"egTiles" }}
 <script>
+  const egTilesEl = document.getElementById("egTiles");
   window.EG_CONFIG = {
-    tiles: JSON.parse(document.getElementById("egTiles").textContent),
+    tiles: egTilesEl ? JSON.parse(egTilesEl.textContent || "{}") : {},
     now: "{% now 'c' %}",
     geo: "{% static 'geo/gambia.json' %}",
     authenticated: {% if user.is_authenticated %}true{% else %}false{% endif %},
